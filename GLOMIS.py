@@ -24,6 +24,8 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # Add uncertainties (min, max, values) - add uncertainty ranges to bars
 
+# Expand time series to 2100 (after certain point in model only look until 2050)
+
 #%% Packages
 
 import os
