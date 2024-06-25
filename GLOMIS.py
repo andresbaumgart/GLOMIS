@@ -11,9 +11,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 # Write and reimport essential dataframes (e.g. for first figure)
 
 # Repalce dummy uncertainty for Scenario 2
-
 # Replace population-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level (alternatively NESSGEix transport energy use forecast)
-# TO DO: Sc2: POPULATION FORECAST NOT WORKING: TOTAL STOCKS STAY THE SAME. CHECK CALCULATION (PROBABLY ISSUE WITH DISAGGREGATION)
 
 # Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 # Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
@@ -262,92 +260,87 @@ del input_pop_2024, stocks_base_2024, stocks_forecast_mean, stocks_forecast_low,
 # Global convergence to decent stock levels
 # Note: Current stock composition continued 
 
-# Define P2 target
-# Calculate total stocks per country currently in dataframe 1 
-# Calculate shares of types/materials in current stocks per country in dataframe 2
-# Change all country stocks to certain per capita stock level (e.g., 100 t/cap) in dataframe 1 (if above, do nothing) 
-# Disaggregate total stocks per country my multiplying it with type percentages per country
+stocks_ScP2_calc = stocks_forecast_calc.copy()
+stocks_ScP2_calc = stocks_ScP2_calc.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Stocks_cap']]
 
-
-test = stocks_forecast_calc.copy()
-test = test.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Stocks_cap']]
-
-test_total = test.groupby(['ISO3_CODE', 'Year', 'POP']).agg(
+stocks_ScP2_calc_total = stocks_ScP2_calc.groupby(['ISO3_CODE', 'Year', 'POP']).agg(
     FU_cap_total=('FU_cap', 'sum'),
     Area_cap_total=('Area_cap', 'sum'),
     Stocks_cap_total=('Stocks_cap', 'sum')).reset_index()
 
-test_total['FU_cap_total'] /= 10
-test_total['Area_cap_total'] /= 10
-test_total['POP'] /= 10
+stocks_ScP2_calc_total['FU_cap_total'] /= 10
+stocks_ScP2_calc_total['Area_cap_total'] /= 10
+stocks_ScP2_calc_total['POP'] /= 10
 
-test_total = test_total[test_total['Year'] == 2024]
+stocks_ScP2_calc_total = stocks_ScP2_calc_total[stocks_ScP2_calc_total['Year'] == 2024]
 
-test_shares = test.copy()
-test_shares = test_shares[test_shares['Year'] == 2024]
-test_shares['FU_cap'] /= 10
-test_shares['Area_cap'] /= 10
-test_shares['POP'] /= 10
+stocks_ScP2_calc_shares = stocks_ScP2_calc.copy()
+stocks_ScP2_calc_shares = stocks_ScP2_calc_shares[stocks_ScP2_calc_shares['Year'] == 2024]
+stocks_ScP2_calc_shares['FU_cap'] /= 10
+stocks_ScP2_calc_shares['Area_cap'] /= 10
+stocks_ScP2_calc_shares['POP'] /= 10
 
-test_shares_t = test_shares.groupby('ISO3_CODE')[['FU_cap', 'Area_cap', 'Stocks_cap']].sum().reset_index()
-test_shares_t = test_shares_t.rename(columns={'FU_cap': 'FU_cap_total'})
-test_shares_t = test_shares_t.rename(columns={'Area_cap': 'Area_cap_total'})
-test_shares_t = test_shares_t.rename(columns={'Stocks_cap': 'Stocks_cap_total'})
+stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares.groupby('ISO3_CODE')[['FU_cap', 'Area_cap', 'Stocks_cap']].sum().reset_index()
+stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'FU_cap': 'FU_cap_total'})
+stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'Area_cap': 'Area_cap_total'})
+stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'Stocks_cap': 'Stocks_cap_total'})
 
-test_shares = pd.merge(test_shares, test_shares_t, on=['ISO3_CODE'], how='inner')
+stocks_ScP2_calc_shares = pd.merge(stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, on=['ISO3_CODE'], how='inner')
 
-test_shares['FU_cap_share'] = test_shares['FU_cap'] / test_shares['FU_cap_total']
-test_shares['Area_cap_share'] = test_shares['Area_cap'] / test_shares['Area_cap_total']
-test_shares['Stocks_cap_share'] = test_shares['Stocks_cap'] / test_shares['Stocks_cap_total']
+stocks_ScP2_calc_shares['FU_cap_share'] = stocks_ScP2_calc_shares['FU_cap'] / stocks_ScP2_calc_shares['FU_cap_total']
+stocks_ScP2_calc_shares['Area_cap_share'] = stocks_ScP2_calc_shares['Area_cap'] / stocks_ScP2_calc_shares['Area_cap_total']
+stocks_ScP2_calc_shares['Stocks_cap_share'] = stocks_ScP2_calc_shares['Stocks_cap'] / stocks_ScP2_calc_shares['Stocks_cap_total']
 
-test_shares = test_shares.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap_share', 'Area_cap_share', 'Stocks_cap_share']]
-test_shares = test_shares
+stocks_ScP2_calc_shares = stocks_ScP2_calc_shares.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap_share', 'Area_cap_share', 'Stocks_cap_share']]
+stocks_ScP2_calc_shares = stocks_ScP2_calc_shares
 
 # Creating test_total_new dataframe
-test_total_new = test_total.copy()
+stocks_ScP2_calc_2100 = stocks_ScP2_calc_total.copy()
 
 # Setting Stocks_cap to 100
-test_total_new.loc[test_total_new['Stocks_cap_total'] <= 100, 'Stocks_cap_total'] = 100
+stocks_ScP2_calc_2100.loc[stocks_ScP2_calc_2100['Stocks_cap_total'] <= 100, 'Stocks_cap_total'] = 100
 
 # Scaling FU_cap and Area_cap in relation to the new Stocks_cap_total
-test_total_new['FU_cap_total'] = (test_total['FU_cap_total'] / test_total['Stocks_cap_total']) * test_total_new['Stocks_cap_total']
-test_total_new['Area_cap_total'] = (test_total['Area_cap_total'] / test_total['Stocks_cap_total']) * test_total_new['Stocks_cap_total']
+stocks_ScP2_calc_2100['FU_cap_total'] = (stocks_ScP2_calc_total['FU_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_2100['Stocks_cap_total']
+stocks_ScP2_calc_2100['Area_cap_total'] = (stocks_ScP2_calc_total['Area_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_2100['Stocks_cap_total']
 
 # Merge test_total_new with test_shares on Type
-test_disaggregated = pd.merge(test_shares, test_total_new, on=['ISO3_CODE', 'Year', 'POP'], how='left')
-test_disaggregated['FU_cap'] = test_disaggregated['FU_cap_total'] * test_disaggregated['FU_cap_share']
-test_disaggregated['Area_cap'] = test_disaggregated['Area_cap_total'] * test_disaggregated['Area_cap_share']
-test_disaggregated['Stocks_cap'] = test_disaggregated['Stocks_cap_total'] * test_disaggregated['Stocks_cap_share']
-test_disaggregated = test_disaggregated.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Stocks_cap']]
+stocks_ScP2_calc_2100_disaggr = pd.merge(stocks_ScP2_calc_shares, stocks_ScP2_calc_2100, on=['ISO3_CODE', 'Year', 'POP'], how='left')
+stocks_ScP2_calc_2100_disaggr['FU_cap'] = stocks_ScP2_calc_2100_disaggr['FU_cap_total'] * stocks_ScP2_calc_2100_disaggr['FU_cap_share']
+stocks_ScP2_calc_2100_disaggr['Area_cap'] = stocks_ScP2_calc_2100_disaggr['Area_cap_total'] * stocks_ScP2_calc_2100_disaggr['Area_cap_share']
+stocks_ScP2_calc_2100_disaggr['Stocks_cap'] = stocks_ScP2_calc_2100_disaggr['Stocks_cap_total'] * stocks_ScP2_calc_2100_disaggr['Stocks_cap_share']
+stocks_ScP2_calc_2100_disaggr = stocks_ScP2_calc_2100_disaggr.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Stocks_cap']]
 
 input_pop_2100 = input_pop[input_pop['Year'] == 2100]
 input_pop_2100 = input_pop_2100.rename(columns={'POP': 'POP_2100'})
 
-test_disaggregated_calc = pd.merge(test_disaggregated, input_pop_2100, on=['ISO3_CODE'], how='inner')
-test_disaggregated_calc['POP'] = test_disaggregated_calc['POP_2100']
-test_disaggregated_calc = test_disaggregated_calc.drop(['Year_x', 'Year_y','POP_2100'], axis=1)
-test_disaggregated_calc = pd.melt(test_disaggregated_calc, id_vars=['ISO3_CODE', 'Type', 'Material', 'POP'], value_vars=['FU_cap', 'Area_cap', 'Stocks_cap'], var_name='Variable', value_name='2100_sc')
-test_disaggregated_calc['2100_sc'] = test_disaggregated_calc['2100_sc'] * test_disaggregated_calc['POP']
-test_disaggregated_calc = test_disaggregated_calc.drop(['POP'], axis=1)
-test_disaggregated_calc['Variable'] = test_disaggregated_calc['Variable'].str.replace('_cap', '')
+stocks_ScP2_disaggr_pop = pd.merge(stocks_ScP2_calc_2100_disaggr, input_pop_2100, on=['ISO3_CODE'], how='inner')
+stocks_ScP2_disaggr_pop['POP'] = stocks_ScP2_disaggr_pop['POP_2100']
+stocks_ScP2_disaggr_pop = stocks_ScP2_disaggr_pop.drop(['Year_x', 'Year_y','POP_2100'], axis=1)
+stocks_ScP2_disaggr_pop = pd.melt(stocks_ScP2_disaggr_pop, id_vars=['ISO3_CODE', 'Type', 'Material', 'POP'], value_vars=['FU_cap', 'Area_cap', 'Stocks_cap'], var_name='Variable', value_name='2100_sc')
+stocks_ScP2_disaggr_pop['2100_sc'] = stocks_ScP2_disaggr_pop['2100_sc'] * stocks_ScP2_disaggr_pop['POP']
+stocks_ScP2_disaggr_pop = stocks_ScP2_disaggr_pop.drop(['POP'], axis=1)
+stocks_ScP2_disaggr_pop['Variable'] = stocks_ScP2_disaggr_pop['Variable'].str.replace('_cap', '')
 
 
-test_disaggregated_calc_mean = test_disaggregated_calc.copy()
-test_disaggregated_calc_mean['Sensit'] = 'mean'
+stocks_ScP2_disaggr_mean = stocks_ScP2_disaggr_pop.copy()
+stocks_ScP2_disaggr_mean['Sensit'] = 'mean'
  
-test_disaggregated_calc_low = test_disaggregated_calc.copy()
-test_disaggregated_calc_low['Sensit'] = 'low'
+stocks_ScP2_disaggr_low = stocks_ScP2_disaggr_pop.copy()
+stocks_ScP2_disaggr_low['Sensit'] = 'low'
 
-test_disaggregated_calc_high = test_disaggregated_calc.copy()
-test_disaggregated_calc_high['Sensit'] = 'high'
+stocks_ScP2_disaggr_high = stocks_ScP2_disaggr_pop.copy()
+stocks_ScP2_disaggr_high['Sensit'] = 'high'
 
-stocks_ScP2_target = pd.concat([test_disaggregated_calc_mean, test_disaggregated_calc_low, test_disaggregated_calc_high], axis=0)
+stocks_ScP2_target = pd.concat([stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high], axis=0)
+
+del stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_pop_2100
 
 #%%%%%% Modal shift: Rail
 # Global shift towards a rail-dominated modal split
 
 stocks_ScP3_target = stocks_forecast.copy()
-stocks_ScP3_target['2100'] =  stocks_ScP3_target['2100'] * 1.50 # ScP3: Convergence to rail-based infrastructure 
+stocks_ScP3_target['2100'] =  stocks_ScP3_target['2100'] * 2.0 # ScP3: Convergence to rail-based infrastructure 
 stocks_ScP3_target = stocks_ScP3_target[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100']]
 stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
 
