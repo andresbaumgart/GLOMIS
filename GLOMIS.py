@@ -8,21 +8,20 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-# Write and reimport essential dataframes (e.g. for first figure)
+# Scenarios
+## Sc2: Replace dummy uncertainty for Scenario 2 with actual uncertainty
+## Sc2: Add time-delay to construction (curve)
+## Sc2: Replace population-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level (alternatively NESSGEix transport energy use forecast)
+## Sc4: ## When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
+## Couple parameters: if population changes, pkm change, thus changing stock expansion and maintenance requirements 
 
-# Repalce dummy uncertainty for Scenario 2
-# Replace population-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level (alternatively NESSGEix transport energy use forecast)
+# Maintenance
+## Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
+## Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
 
-# Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
-# Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
-
-# Add age-cohort model with survival functions from MISO2
-# https://lifelines.readthedocs.io/en/latest/Quickstart.html
-
-# When adding MI factors check input_para:
-# Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
-
-# Couple parameters: if population changes, pkm change, thus changing stock expansion and maintenance requirements 
+# Age-cohort model
+## Add age-cohort model with survival functions from MISO2
+## https://lifelines.readthedocs.io/en/latest/Quickstart.html
 
 #%% Packages
 
