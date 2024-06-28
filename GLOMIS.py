@@ -18,6 +18,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 # Maintenance
 ## Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
+## Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
 
 # Age-cohort model
 ## Add age-cohort model with survival functions from MISO2
@@ -74,12 +75,14 @@ input_widths = reduce(lambda left, right: pd.merge(left, right, on=['Region_widt
 corresp_regions = pd.read_excel(os.path.join(main_path, 'input/corresp.xlsx'), sheet_name='regions') # Correspondence table for regions 
 corresp_types = pd.read_excel(os.path.join(main_path, 'input/corresp.xlsx'), sheet_name='types') # Correspondence table for regions 
 
+input_runways_codes = pd.read_csv(os.path.join(main_path, 'input/GLOMIS_runways/input/airport-codes.csv'), sep=';', usecols=['ident', 'iso_country']).rename(columns={'ident':'airport_ident'}).rename(columns={'iso_country':'ISO2'}).merge(corresp_regions[['ISO2', 'ISO3_CODE']], on=['ISO2'], how='inner').drop(columns=['ISO2'])
+input_runways_surface = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/data/runways.xlsx'), sheet_name='pavement_types')
+
 input_pop = pd.read_excel(os.path.join(main_path, 'input/additional/WPP2022_GEN_F01_DEMOGRAPHIC_INDICATORS_COMPACT_REV1.xlsx'), sheet_name='pop') # UN population forecasts 
 input_pop['POP'] = input_pop['POP'] * 1000
 input_pop = input_pop[input_pop['Year'] >= 2023]
 
-input_runways_codes = pd.read_csv(os.path.join(main_path, 'input/GLOMIS_runways/input/airport-codes.csv'), sep=';', usecols=['ident', 'iso_country']).rename(columns={'ident':'airport_ident'}).rename(columns={'iso_country':'ISO2'}).merge(corresp_regions[['ISO2', 'ISO3_CODE']], on=['ISO2'], how='inner').drop(columns=['ISO2'])
-input_runways_surface = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/data/runways.xlsx'), sheet_name='pavement_types')
+input_energy = pd.read_excel(os.path.join(main_path, 'input/additional/NGFS/transport_energy_interpolated_extrapolated.xlsx'), sheet_name='data') # Downscaled IEA transport energy data, Unit = EJ/yr
 
 #%% Model
 
