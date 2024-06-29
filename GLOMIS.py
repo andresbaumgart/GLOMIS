@@ -82,7 +82,8 @@ input_pop = pd.read_excel(os.path.join(main_path, 'input/additional/WPP2022_GEN_
 input_pop['POP'] = input_pop['POP'] * 1000
 input_pop = input_pop[input_pop['Year'] >= 2023]
 
-input_energy = pd.read_excel(os.path.join(main_path, 'input/additional/NGFS/transport_energy_interpolated_extrapolated.xlsx'), sheet_name='data') # Downscaled IEA transport energy data, Unit = EJ/yr
+input_energy = pd.read_excel(os.path.join(main_path, 'input/additional/NGFS/transport_energy_interpolated_extrapolated.xlsx'), sheet_name='data') # Downscaled IEA transport energy data
+input_energy = pd.melt(input_energy, id_vars=['ISO3_CODE'], var_name='Year', value_name='Energy') # Unit = EJ/yr
 
 #%% Model
 
@@ -214,28 +215,45 @@ del input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_t
 
 #%%%% Background scenario
 
-input_pop_2024 = input_pop[input_pop['Year'] == 2023][['ISO3_CODE', 'POP']]
-stocks_base_2024 = stocks_base.merge(input_pop_2024, on='ISO3_CODE', how='left')
-stocks_base_2024.rename(columns={'POP': 'POP_2023'}, inplace=True)
+missing_iso = corresp_regions[~corresp_regions['ISO3_CODE'].isin(input_energy['ISO3_CODE'])]['ISO3_CODE']
+row_energy = input_energy[input_energy['ISO3_CODE'] == 'ROW']
+new_rows = []
 
-stocks_base_2024['FU_cap'] = stocks_base_2024['FU'] / stocks_base_2024['POP_2023']
-stocks_base_2024['Area_cap'] = stocks_base_2024['Area'] / stocks_base_2024['POP_2023']
-stocks_base_2024['Area_low_cap'] = stocks_base_2024['Area_low'] / stocks_base_2024['POP_2023']
-stocks_base_2024['Area_high_cap'] = stocks_base_2024['Area_high'] / stocks_base_2024['POP_2023']
-stocks_base_2024['Stocks_cap'] = stocks_base_2024['Stocks'] / stocks_base_2024['POP_2023']
-stocks_base_2024['Stocks_low_cap'] = stocks_base_2024['Stocks_low'] / stocks_base_2024['POP_2023']
-stocks_base_2024['Stocks_high_cap'] = stocks_base_2024['Stocks_high'] / stocks_base_2024['POP_2023']
+for iso3 in missing_iso:
+    for year in row_energy['Year'].unique():
+        energy_value = row_energy[row_energy['Year'] == year]['Energy'].values[0]
+        new_rows.append([iso3, year, energy_value])
+        
+new_rows_df = pd.DataFrame(new_rows, columns=['ISO3_CODE', 'Year', 'Energy'])
+input_energy_expanded = pd.concat([input_energy, new_rows_df], ignore_index=True)
+input_energy_mod = input_energy_expanded.sort_values(by=['ISO3_CODE', 'Year']).reset_index(drop=True)
 
-stocks_forecast_calc = input_pop.merge(stocks_base_2024[['ISO3_CODE', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Area_low_cap', 'Area_high_cap', 'Stocks_cap', 'Stocks_low_cap', 'Stocks_high_cap']], on='ISO3_CODE', how='left') # Population-driven forecast
+del iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value
+
+input_energy_base = input_energy_mod[input_energy_mod['Year'] == 2023][['ISO3_CODE', 'Energy']]
+stocks_base_year = stocks_base.merge(input_energy_base, on='ISO3_CODE', how='left')
+stocks_base_year.rename(columns={'Energy': 'Energy_2023'}, inplace=True)
+
+stocks_base_year['FU_energ'] = stocks_base_year['FU'] / stocks_base_year['Energy_2023']
+stocks_base_year['Area_energ'] = stocks_base_year['Area'] / stocks_base_year['Energy_2023']
+stocks_base_year['Area_low_energ'] = stocks_base_year['Area_low'] / stocks_base_year['Energy_2023']
+stocks_base_year['Area_high_energ'] = stocks_base_year['Area_high'] / stocks_base_year['Energy_2023']
+stocks_base_year['Stocks_energ'] = stocks_base_year['Stocks'] / stocks_base_year['Energy_2023']
+stocks_base_year['Stocks_low_energ'] = stocks_base_year['Stocks_low'] / stocks_base_year['Energy_2023']
+stocks_base_year['Stocks_high_energ'] = stocks_base_year['Stocks_high'] / stocks_base_year['Energy_2023']
+
+stocks_forecast_calc = input_energy_mod.merge(stocks_base_year[['ISO3_CODE', 'Type', 'Material', 'FU_energ', 'Area_energ', 'Area_low_energ', 'Area_high_energ', 'Stocks_energ', 'Stocks_low_energ', 'Stocks_high_energ']], on='ISO3_CODE', how='left') # Transport energy-driven forecast
 stocks_forecast_calc = stocks_forecast_calc.dropna(subset=['Type', 'Material'])
 
-stocks_forecast_calc['FU'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['FU_cap']
-stocks_forecast_calc['Area'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['Area_cap']
-stocks_forecast_calc['Area_low'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['Area_low_cap']
-stocks_forecast_calc['Area_high'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['Area_high_cap']
-stocks_forecast_calc['Stocks'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['Stocks_cap']
-stocks_forecast_calc['Stocks_low'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['Stocks_low_cap']
-stocks_forecast_calc['Stocks_high'] = stocks_forecast_calc['POP'] * stocks_forecast_calc['Stocks_high_cap']
+stocks_forecast_calc['FU'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['FU_energ']
+stocks_forecast_calc['Area'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['Area_energ']
+stocks_forecast_calc['Area_low'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['Area_low_energ']
+stocks_forecast_calc['Area_high'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['Area_high_energ']
+stocks_forecast_calc['Stocks'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['Stocks_energ']
+stocks_forecast_calc['Stocks_low'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['Stocks_low_energ']
+stocks_forecast_calc['Stocks_high'] = stocks_forecast_calc['Energy'] * stocks_forecast_calc['Stocks_high_energ']
+
+stocks_forecast_calc = stocks_forecast_calc.dropna(subset=['Year'])
 
 stocks_forecast_mean = stocks_forecast_calc[['ISO3_CODE', 'Type', 'Material', 'Year', 'FU', 'Area', 'Stocks']].assign(Sensit='mean').melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], value_vars=['FU', 'Area', 'Stocks'], var_name='Variable', value_name='Value').pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Value', aggfunc='first')
 stocks_forecast_low = stocks_forecast_calc[['ISO3_CODE', 'Type', 'Material', 'Year', 'FU', 'Area_low', 'Stocks_low']].rename(columns=lambda x: x.replace('_low', '')).assign(Sensit='low').melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], value_vars=['FU', 'Area', 'Stocks'], var_name='Variable', value_name='Value').pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Value', aggfunc='first')
@@ -248,7 +266,7 @@ stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
 
-del input_pop_2024, stocks_base_2024, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name
+del input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name
 
 #%%%% Stock-based scenarios
 
@@ -263,15 +281,30 @@ del input_pop_2024, stocks_base_2024, stocks_forecast_mean, stocks_forecast_low,
 # Note: Current stock composition continued 
 
 stocks_ScP2_calc = stocks_forecast_calc.copy()
-stocks_ScP2_calc = stocks_ScP2_calc.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Stocks_cap']]
+stocks_ScP2_calc = stocks_ScP2_calc.loc[:, ['ISO3_CODE', 'Year', 'Type', 'Material', 'FU', 'Area', 'Area_low', 'Area_high', 'Stocks', 'Stocks_low', 'Stocks_high']]
+stocks_ScP2_calc = stocks_ScP2_calc.merge(input_pop, on=['ISO3_CODE', 'Year'], how='inner')
+
+stocks_ScP2_calc['FU_cap'] = stocks_ScP2_calc['FU'] / stocks_ScP2_calc['POP']
+stocks_ScP2_calc['Area_cap'] = stocks_ScP2_calc['Area'] / stocks_ScP2_calc['POP']
+stocks_ScP2_calc['Area_low_cap'] = stocks_ScP2_calc['Area_low'] / stocks_ScP2_calc['POP']
+stocks_ScP2_calc['Area_high_cap'] = stocks_ScP2_calc['Area_high'] / stocks_ScP2_calc['POP']
+stocks_ScP2_calc['Stocks_cap'] = stocks_ScP2_calc['Stocks'] / stocks_ScP2_calc['POP']
+stocks_ScP2_calc['Stocks_low_cap'] = stocks_ScP2_calc['Stocks_low'] / stocks_ScP2_calc['POP']
+stocks_ScP2_calc['Stocks_high_cap'] = stocks_ScP2_calc['Stocks_high'] / stocks_ScP2_calc['POP']
 
 stocks_ScP2_calc_total = stocks_ScP2_calc.groupby(['ISO3_CODE', 'Year', 'POP']).agg(
     FU_cap_total=('FU_cap', 'sum'),
     Area_cap_total=('Area_cap', 'sum'),
-    Stocks_cap_total=('Stocks_cap', 'sum')).reset_index()
+    Area_low_cap_total=('Area_low_cap', 'sum'),
+    Area_high_cap_total=('Area_high_cap', 'sum'),
+    Stocks_cap_total=('Stocks_cap', 'sum'),
+    Stocks_low_cap_total=('Stocks_low_cap', 'sum'),
+    Stocks_high_cap_total=('Stocks_high_cap', 'sum')).reset_index()
 
 stocks_ScP2_calc_total['FU_cap_total'] /= 10
 stocks_ScP2_calc_total['Area_cap_total'] /= 10
+stocks_ScP2_calc_total['Area_low_cap_total'] /= 10
+stocks_ScP2_calc_total['Area_high_cap_total'] /= 10
 stocks_ScP2_calc_total['POP'] /= 10
 
 stocks_ScP2_calc_total = stocks_ScP2_calc_total[stocks_ScP2_calc_total['Year'] == 2024]
@@ -280,6 +313,8 @@ stocks_ScP2_calc_shares = stocks_ScP2_calc.copy()
 stocks_ScP2_calc_shares = stocks_ScP2_calc_shares[stocks_ScP2_calc_shares['Year'] == 2024]
 stocks_ScP2_calc_shares['FU_cap'] /= 10
 stocks_ScP2_calc_shares['Area_cap'] /= 10
+stocks_ScP2_calc_shares['Area_low_cap'] /= 10
+stocks_ScP2_calc_shares['Area_high_cap'] /= 10
 stocks_ScP2_calc_shares['POP'] /= 10
 
 stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares.groupby('ISO3_CODE')[['FU_cap', 'Area_cap', 'Stocks_cap']].sum().reset_index()
@@ -296,17 +331,13 @@ stocks_ScP2_calc_shares['Stocks_cap_share'] = stocks_ScP2_calc_shares['Stocks_ca
 stocks_ScP2_calc_shares = stocks_ScP2_calc_shares.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap_share', 'Area_cap_share', 'Stocks_cap_share']]
 stocks_ScP2_calc_shares = stocks_ScP2_calc_shares
 
-# Creating test_total_new dataframe
 stocks_ScP2_calc_2100 = stocks_ScP2_calc_total.copy()
 
-# Setting Stocks_cap to 100
-stocks_ScP2_calc_2100.loc[stocks_ScP2_calc_2100['Stocks_cap_total'] <= 100, 'Stocks_cap_total'] = 100
+stocks_ScP2_calc_2100.loc[stocks_ScP2_calc_2100['Stocks_cap_total'] <= 100, 'Stocks_cap_total'] = 100 # Setting Stocks_cap to 100
 
-# Scaling FU_cap and Area_cap in relation to the new Stocks_cap_total
-stocks_ScP2_calc_2100['FU_cap_total'] = (stocks_ScP2_calc_total['FU_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_2100['Stocks_cap_total']
+stocks_ScP2_calc_2100['FU_cap_total'] = (stocks_ScP2_calc_total['FU_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_2100['Stocks_cap_total'] # Scaling FU_cap and Area_cap in relation to the new Stocks_cap_total
 stocks_ScP2_calc_2100['Area_cap_total'] = (stocks_ScP2_calc_total['Area_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_2100['Stocks_cap_total']
 
-# Merge test_total_new with test_shares on Type
 stocks_ScP2_calc_2100_disaggr = pd.merge(stocks_ScP2_calc_shares, stocks_ScP2_calc_2100, on=['ISO3_CODE', 'Year', 'POP'], how='left')
 stocks_ScP2_calc_2100_disaggr['FU_cap'] = stocks_ScP2_calc_2100_disaggr['FU_cap_total'] * stocks_ScP2_calc_2100_disaggr['FU_cap_share']
 stocks_ScP2_calc_2100_disaggr['Area_cap'] = stocks_ScP2_calc_2100_disaggr['Area_cap_total'] * stocks_ScP2_calc_2100_disaggr['Area_cap_share']
@@ -323,7 +354,6 @@ stocks_ScP2_disaggr_pop = pd.melt(stocks_ScP2_disaggr_pop, id_vars=['ISO3_CODE',
 stocks_ScP2_disaggr_pop['2100_sc'] = stocks_ScP2_disaggr_pop['2100_sc'] * stocks_ScP2_disaggr_pop['POP']
 stocks_ScP2_disaggr_pop = stocks_ScP2_disaggr_pop.drop(['POP'], axis=1)
 stocks_ScP2_disaggr_pop['Variable'] = stocks_ScP2_disaggr_pop['Variable'].str.replace('_cap', '')
-
 
 stocks_ScP2_disaggr_mean = stocks_ScP2_disaggr_pop.copy()
 stocks_ScP2_disaggr_mean['Sensit'] = 'mean'
@@ -342,14 +372,14 @@ del stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stoc
 # Global shift towards a rail-dominated modal split
 
 stocks_ScP3_target = stocks_forecast.copy()
-stocks_ScP3_target['2100'] =  stocks_ScP3_target['2100'] * 2.0 # ScP3: Convergence to rail-based infrastructure 
+stocks_ScP3_target['2100'] =  stocks_ScP3_target['2100'] * 1.5 # ScP3: Convergence to rail-based infrastructure 
 stocks_ScP3_target = stocks_ScP3_target[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100']]
 stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
 
 #%%%%%% Calculation of convergence scenarios
 
 stocks_Sc_target_list = [stocks_ScP2_target, 
-                         stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
+                          stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
 
 # Replace stocks for target year as defined in stocks_Sc_target_list and linearly interpolate from base to target year
 
