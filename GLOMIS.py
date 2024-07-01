@@ -18,7 +18,6 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # Maintenance
 ## Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
-## Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
 ## Add input_para check to maintenance: either normal or extended 
 
 # Age-cohort model
@@ -266,6 +265,7 @@ stocks_forecast = pd.concat([stocks_forecast_mean, stocks_forecast_low, stocks_f
 stocks_forecast.rename(columns={col: str(col) for col in range(2023, 2101)}, inplace=True)
 
 stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i in range(1, 7)} # Change last value depending on number of scenarios
+
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
 
@@ -391,6 +391,7 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
     
     if parameter_value == 'P1': # Keep stocks_forecast_wide as is for scenario P1
         locals()[f'stocks_forecast_ScP{i+1}'] = stocks_forecast.copy()
+        
     elif parameter_value in ['P2', 'P3']:
         stocks_Sc_target_list = globals()[f'stocks_ScP{int(parameter_value[-1])}_target']  # Get the corresponding dataframe
         merged_df = pd.merge(stocks_forecast, # Merge and replace target year column with scenaro target year column
@@ -400,6 +401,7 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
         merged_df['2100'] = merged_df['2100_sc'] # Replace target year value with scenario value'
         merged_df.drop(columns=['2100_sc'], inplace=True)
         locals()[f'stocks_forecast_ScP{i+1}'] = merged_df
+        
     else:
         continue
     
@@ -430,7 +432,6 @@ for key, df in stocks_forecast_dict.items():
 def scenario_process_P4 (stocks_forecast_df, param_value):
     
     if param_value == 'P4':
-        
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2050'] = \
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2050'] * 0.5 # Half 2050 value for parking_building (assumes a doubling of car sharing (half of vehicles required))
             
@@ -438,7 +439,6 @@ def scenario_process_P4 (stocks_forecast_df, param_value):
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2050'] * 0.5 # Half 2050 value for parking_surface (assumes a doubling of car sharing (half of vehicles required))
             
         for year in range(2025, 2050):
-            
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', str(year)] = np.nan
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', str(year)] = np.nan
             
@@ -465,7 +465,6 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
 def scenario_process_P5(stocks_forecast_df, param_value):
     
     if param_value == 'P5':
-        
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2050'] = \
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024'] # Set 2050 values to 2024 values for 'other_fuel_station' (assumes to further increase)
         
@@ -473,7 +472,6 @@ def scenario_process_P5(stocks_forecast_df, param_value):
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2050'] * 10 # Multiply 2050 values by facto 10 for 'other_charging_station'
         
         for year in range(2025, 2050):
-            
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', str(year)] = np.nan
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', str(year)] = np.nan
             
@@ -494,6 +492,7 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
 #%%%% Expansion flows
 
 def transform_df(df):
+    
     df_melted = df.melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], var_name='Year', value_name='Value')
     df_pivoted = df_melted.pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], columns='Variable', values='Value').reset_index()
     df_pivoted.columns.name = None
@@ -527,38 +526,47 @@ for key, df in stocks_forecast_dict.items():
    
 #%%%% Maintenance flows
 
-# Lifetime specifics
-
-# Asphalt wearing course (Source: Miatto et al. 2017)
-wc_ratio =    0.2
-wc_LT =       12 # Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
-wc_LT_lc = 12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
-wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years
+# Lifetime specifications
+wc_ratio =    0.2 # Ratio of asphalt wearing course to full road thickness
+wc_LT_lc =   12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
+wc_LT_hc =    8 # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
 
 # Road markings (Source: Burghardt & Pashkevich 2020)
-rm_LT_plast = 2 # Initial cold plastic layer has LT of 2 years 
-rm_LT_paint = 1 # Paint is added after 1 year to renew
-rm_LT_glass = 1 # Glass beads are replaced after one year (0.4 kg/m2 applied afer one year with an original 0.35 kg/m2 of glass beads)
+# rm_LT_plast = 2 # Initial cold plastic layer has LT of 2 years 
+# rm_LT_paint = 1 # 0.5 kg/m2 paint is added after 1 year to renew
+# rm_LT_glass = 1 # Glass beads are replaced after one year (0.4 kg/m2 applied afer one year with an original 0.35 kg/m2 of glass beads)
 
 # Guardrails (Source: Guerrieri et al. 2015)
 gr_repl =     0.0055 # Replacement factor: 0.55% (11% per LT of 20 years to be replaced)
 
 # Calculation 
 
-def calc_flows_maint(df, wc_ratio, wc_LT, input_LT): # Calculate maintenance flows
-    stocks_forecast_asph = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
-    stocks_forecast_asph = stocks_forecast_asph[stocks_forecast_asph['Material'] == 'asphalt']
-    stocks_forecast_asph = pd.merge(stocks_forecast_asph, input_LT, on=['Region_LT', 'Type', 'Material'], how='inner').drop(columns=['Region_LT'])
-    stocks_forecast_asph['Flows_maint'] = (((stocks_forecast_asph['Stocks'] - stocks_forecast_asph['Flows_exp']) * (1 - wc_ratio)) * (1 / stocks_forecast_asph['LT'])) + (((stocks_forecast_asph['Stocks'] - stocks_forecast_asph['Flows_exp']) * (wc_ratio)) * (1 / wc_LT))
-    stocks_forecast_asph = stocks_forecast_asph.drop(columns=['LT'])
+list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge', 'road_local_tunnel', 'road_rural_tunnel']
+list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt']
 
+def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculate maintenance flows
+
+    stocks_forecast_asph_lc = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
+    stocks_forecast_asph_lc = stocks_forecast_asph_lc[stocks_forecast_asph_lc['Material'] == 'asphalt']
+    stocks_forecast_asph_lc = stocks_forecast_asph_lc[stocks_forecast_asph_lc['Type'].isin(list_lc)]
+    stocks_forecast_asph_lc = pd.merge(stocks_forecast_asph_lc, input_LT, on=['Region_LT', 'Type', 'Material'], how='inner').drop(columns=['Region_LT'])
+    stocks_forecast_asph_lc['Flows_maint'] = (((stocks_forecast_asph_lc['Stocks'] - stocks_forecast_asph_lc['Flows_exp']) * (1 - wc_ratio)) * (1 / stocks_forecast_asph_lc['LT'])) + (((stocks_forecast_asph_lc['Stocks'] - stocks_forecast_asph_lc['Flows_exp']) * (wc_ratio)) * (1 / wc_LT_lc))
+    stocks_forecast_asph_lc = stocks_forecast_asph_lc.drop(columns=['LT'])
+
+    stocks_forecast_asph_hc = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
+    stocks_forecast_asph_hc = stocks_forecast_asph_hc[stocks_forecast_asph_hc['Material'] == 'asphalt']
+    stocks_forecast_asph_lc = stocks_forecast_asph_lc[stocks_forecast_asph_lc['Type'].isin(list_hc)]
+    stocks_forecast_asph_hc = pd.merge(stocks_forecast_asph_hc, input_LT, on=['Region_LT', 'Type', 'Material'], how='inner').drop(columns=['Region_LT'])
+    stocks_forecast_asph_hc['Flows_maint'] = (((stocks_forecast_asph_hc['Stocks'] - stocks_forecast_asph_hc['Flows_exp']) * (1 - wc_ratio)) * (1 / stocks_forecast_asph_hc['LT'])) + (((stocks_forecast_asph_hc['Stocks'] - stocks_forecast_asph_hc['Flows_exp']) * (wc_ratio)) * (1 / wc_LT_hc))
+    stocks_forecast_asph_hc = stocks_forecast_asph_hc.drop(columns=['LT'])
+    
     stocks_forecast_oth_mat = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
     stocks_forecast_oth_mat = stocks_forecast_oth_mat[stocks_forecast_oth_mat['Material'] != 'asphalt']
     stocks_forecast_oth_mat = pd.merge(stocks_forecast_oth_mat, input_LT, on=['Region_LT', 'Type', 'Material'], how='inner').drop(columns=['Region_LT'])
     stocks_forecast_oth_mat['Flows_maint'] = (stocks_forecast_oth_mat['Stocks'] - stocks_forecast_oth_mat['Flows_exp']) * (1 / stocks_forecast_oth_mat['LT'])
     stocks_forecast_oth_mat = stocks_forecast_oth_mat.drop(columns=['LT']) 
     
-    df_result = pd.concat([stocks_forecast_asph, stocks_forecast_oth_mat], ignore_index=True) 
+    df_result = pd.concat([stocks_forecast_asph_lc, stocks_forecast_asph_hc, stocks_forecast_oth_mat], ignore_index=True) 
     df_result['Flows_maint'] = df_result['Flows_maint'].fillna(0)
     df_result['Flows_total'] = df_result['Flows_exp'] + df_result['Flows_maint'] # Calculate total flows
 
@@ -573,7 +581,7 @@ for key in stocks_forecast_dict:
     else:
         input_lt_to_use = input_LT_ext
 
-    stocks_forecast_dict[key] = calc_flows_maint(stocks_forecast_dict[key], wc_ratio, wc_LT, input_lt_to_use) 
+    stocks_forecast_dict[key] = calc_flows_maint(stocks_forecast_dict[key], wc_ratio, wc_LT_lc, wc_LT_hc, input_lt_to_use) 
 
 for key in stocks_forecast_dict: 
     globals()[f"{key}"] = stocks_forecast_dict[key]
@@ -594,7 +602,7 @@ del columns_order
 
 # filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_primary_tunnel']
 
-del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, rm_LT_glass, rm_LT_paint, rm_LT_plast, gr_repl, scenario_column, scenario_suffix, scenario_value, wc_LT, wc_ratio
+del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, rm_LT_glass, rm_LT_paint, rm_LT_plast, gr_repl, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio
 
 #%% Analysis
 
