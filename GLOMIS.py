@@ -9,20 +9,23 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 #%% Notes
 
 # Scenarios
-## Sc2: Replace dummy uncertainty for Scenario 2 with actual uncertainty
 ## Sc2: Add time-delay to construction (curve)
-## Sc2: Replace population-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level (alternatively NESSGEix transport energy use forecast)
+## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level
+## Sc3: When implementing, also reduces parking space and fuel stations required because less cars and traffic
 ## Sc4: ## When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
 ## Couple parameters: if population changes, pkm change, thus changing stock expansion and maintenance requirements 
+## Sc4/5: Currently, prospective stocks in 2050 are set (if 0, this means an active demolition: add delay?)
 
 # Maintenance
 ## Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
-## Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
+## Add input_para check to maintenance: either normal or extended 
 
 # Age-cohort model
 ## Add age-cohort model with survival functions from MISO2
 ## https://lifelines.readthedocs.io/en/latest/Quickstart.html
+## Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
+
 
 #%% Packages
 
@@ -190,10 +193,10 @@ invent_other_trans_rs['Type'] = 'other_road_signs'
 invent_other_trans_rs = invent_other_trans_rs.groupby(['ISO3_CODE', 'Type', 'Region_widths', 'Region_MI']).sum().reset_index()
 
 invent_other_trans = pd.concat([invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs], ignore_index=True)
-invent_other_trans['Width'] = 0
-invent_other_trans['Area'] = 0
-invent_other_trans['Area_low'] = 0
-invent_other_trans['Area_high'] = 0
+invent_other_trans['Width'] =       0
+invent_other_trans['Area'] =        0
+invent_other_trans['Area_low'] =    0
+invent_other_trans['Area_high'] =   0
 invent_other_trans = pd.merge(invent_other_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
 invent_other_trans['Stocks'] = invent_other_trans['FU'] * invent_other_trans['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
 invent_other_trans['Stocks_low'] = invent_other_trans['FU'] * invent_other_trans['MI_low'] # Low-estimate stocks
@@ -372,14 +375,14 @@ del stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stoc
 # Global shift towards a rail-dominated modal split
 
 stocks_ScP3_target = stocks_forecast.copy()
-stocks_ScP3_target['2100'] =  stocks_ScP3_target['2100'] * 1.5 # ScP3: Convergence to rail-based infrastructure 
+stocks_ScP3_target['2100'] = stocks_ScP3_target['2100'] * 1.5 # ScP3: Convergence to rail-based infrastructure 
 stocks_ScP3_target = stocks_ScP3_target[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100']]
 stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
 
 #%%%%%% Calculation of convergence scenarios
 
 stocks_Sc_target_list = [stocks_ScP2_target, 
-                          stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
+                         stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
 
 # Replace stocks for target year as defined in stocks_Sc_target_list and linearly interpolate from base to target year
 
@@ -422,18 +425,71 @@ for key, df in stocks_forecast_dict.items():
 
 # Check for each dataframe columns in table in GLOMIS_parameters, sheet="data": 
     # if 'Car_sharing' = P1: do nothing, take ScP as before
-    # if 'Car_sharing' = P5: filter parking and process seperately: forecast using number of vehicles; then derive flows
+    # if 'Car_sharing' = P5: half parking in 2050 and linearlly interpolate
+
+def scenario_process_P4 (stocks_forecast_df, param_value):
     
-    # Filter parking_surface and parking_building, add number of vehicles
-    # Half vehicle forecast by 2050 (linearly interpolate)
-    # Calculate parking intensity: FU,Area,Stocks / n vehicles in 2024
-    # Then forecast FU, Area, Stocks using intensity
+    if param_value == 'P4':
+        
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2050'] * 0.5 # Half 2050 value for parking_building (assumes a doubling of car sharing (half of vehicles required))
+            
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2050'] * 0.5 # Half 2050 value for parking_surface (assumes a doubling of car sharing (half of vehicles required))
+            
+        for year in range(2025, 2050):
+            
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', str(year)] = np.nan
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', str(year)] = np.nan
+            
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2024':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2024':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        
+    return stocks_forecast_df    
+    
+for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
+    param_value = input_para.loc[input_para['Parameter_no'] == 'C2', scenario].values[0]
+    df_name = f'stocks_forecast_{scenario}'
+
+    stocks_forecast_dict[df_name] = scenario_process_P4(stocks_forecast_dict[df_name], param_value)    
 
 #%%%%% Check 3: Fossil-fuel phase out
 
 # Check for each dataframe columns in table in GLOMIS_parameters, sheet="data": 
     # if 'Fossil_phase_out' = P1: do nothing, take ScP as before
-    # if 'Fossil_phase_out' = P6: filter fuel stations and process seperately: phase-out fuel stations, replace with charging (electic and fossil vkm-coupled); then derive flows
+    # if 'Fossil_phase_out' = P6: halt expansion of fuel stations and intensify expansion of charging stations 
+
+def scenario_process_P5(stocks_forecast_df, param_value):
+    
+    if param_value == 'P5':
+        
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024'] # Set 2050 values to 2024 values for 'other_fuel_station' (assumes to further increase)
+        
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2050'] * 10 # Multiply 2050 values by facto 10 for 'other_charging_station'
+        
+        for year in range(2025, 2050):
+            
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', str(year)] = np.nan
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', str(year)] = np.nan
+            
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2024':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        
+    return stocks_forecast_df
+
+for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
+    param_value = input_para.loc[input_para['Parameter_no'] == 'C3', scenario].values[0]
+    df_name = f'stocks_forecast_{scenario}'
+
+    stocks_forecast_dict[df_name] = scenario_process_P5(stocks_forecast_dict[df_name], param_value)
 
 #%%%% Expansion flows
 
@@ -474,8 +530,10 @@ for key, df in stocks_forecast_dict.items():
 # Lifetime specifics
 
 # Asphalt wearing course (Source: Miatto et al. 2017)
-wc_ratio = 0.2
-wc_LT = 12 # Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
+wc_ratio =    0.2
+wc_LT =       12 # Increase the frequency of maintenance required for motorways (more freight transport) and add maintenance for gravel roads (gravel has to be added in intervals)
+wc_LT_lc = 12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
+wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years
 
 # Road markings (Source: Burghardt & Pashkevich 2020)
 rm_LT_plast = 2 # Initial cold plastic layer has LT of 2 years 
@@ -483,7 +541,7 @@ rm_LT_paint = 1 # Paint is added after 1 year to renew
 rm_LT_glass = 1 # Glass beads are replaced after one year (0.4 kg/m2 applied afer one year with an original 0.35 kg/m2 of glass beads)
 
 # Guardrails (Source: Guerrieri et al. 2015)
-gr_repl = 0.0055 # Replacement factor: 0.55% (11% per LT of 20 years to be replaced)
+gr_repl =     0.0055 # Replacement factor: 0.55% (11% per LT of 20 years to be replaced)
 
 # Calculation 
 
@@ -552,15 +610,15 @@ stocks_scenarios_overview = stocks_scenarios_overview.pivot(index=['Sensit', 'Ye
 
 # Materials
 col_mat = {
+            'aggregates':               '#2B2B2B',
+            'asphalt':                  '#454545', 
+            'concrete':                 '#717171',
+            'glass':                    '#B3B3B3',
+            
             'iron_steel':               '#882725',
             'aluminum':                 '#9E463F',
             'copper':                   '#C36E59',
             'other_metals':             '#BA826B',
-    
-            'concrete':                 '#717171', 
-            'aggregates':               '#2B2B2B',
-            'glass':                    '#B3B3B3',
-            'asphalt':                  '#454545', 
     
             'timber':                   '#668738',
             'paint':                    '#ECAA1A'}
@@ -570,10 +628,12 @@ ord_mat = [
             'asphalt', 
             'concrete', 
             'glass', 
+            
             'iron_steel', 
             'aluminum', 
             'copper', 
             'other_metals', 
+            
             'timber', 
             'paint']
 
