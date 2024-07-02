@@ -16,6 +16,10 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Couple parameters: if population changes, pkm change, thus changing stock expansion and maintenance requirements 
 ## Sc4/5: Currently, prospective stocks in 2050 are set (if 0, this means an active demolition: add delay?)
 
+# Expansion
+## Currently, flows are the same every year because of linear interpolation without delay curve: add
+## Expansion flows: why decline from 2023/24 (same) to 2025?
+
 # Maintenance
 ## Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Add input_para check to maintenance: either normal or extended 
@@ -24,7 +28,6 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Add age-cohort model with survival functions from MISO2
 ## https://lifelines.readthedocs.io/en/latest/Quickstart.html
 ## Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
-
 
 #%% Packages
 
@@ -60,7 +63,6 @@ input_MI = reduce(lambda left, right: pd.merge(left, right, on=['Region_MI', 'Ma
 
 input_LT = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_LT.xlsx'), sheet_name='values') # Lifetime assumptions
 input_LT = input_LT[['Region', 'Material', 'Type', 2023]].rename(columns={2023: 'LT'}).rename(columns={'Region': 'Region_LT'})
-
 input_LT_ext = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_LT.xlsx'), sheet_name='values_ext') # Lifetime assumptions
 input_LT_ext = input_LT_ext[['Region', 'Material', 'Type', 2023]].rename(columns={2023: 'LT'}).rename(columns={'Region': 'Region_LT'})
 
@@ -192,10 +194,10 @@ invent_other_trans_rs['Type'] = 'other_road_signs'
 invent_other_trans_rs = invent_other_trans_rs.groupby(['ISO3_CODE', 'Type', 'Region_widths', 'Region_MI']).sum().reset_index()
 
 invent_other_trans = pd.concat([invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs], ignore_index=True)
-invent_other_trans['Width'] =       0
-invent_other_trans['Area'] =        0
-invent_other_trans['Area_low'] =    0
-invent_other_trans['Area_high'] =   0
+invent_other_trans['Width'] = 0
+invent_other_trans['Area'] = 0
+invent_other_trans['Area_low'] = 0
+invent_other_trans['Area_high'] = 0
 invent_other_trans = pd.merge(invent_other_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
 invent_other_trans['Stocks'] = invent_other_trans['FU'] * invent_other_trans['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
 invent_other_trans['Stocks_low'] = invent_other_trans['FU'] * invent_other_trans['MI_low'] # Low-estimate stocks
@@ -264,12 +266,15 @@ stocks_forecast_high = stocks_forecast_calc[['ISO3_CODE', 'Type', 'Material', 'Y
 stocks_forecast = pd.concat([stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high], axis=0).reset_index()
 stocks_forecast.rename(columns={col: str(col) for col in range(2023, 2101)}, inplace=True)
 
+columns_to_drop = [2020, 2021, 2022]
+stocks_forecast = stocks_forecast.drop(columns=columns_to_drop, errors='ignore')
+    
 stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i in range(1, 7)} # Change last value depending on number of scenarios
 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
 
-del input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name
+del input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop
 
 #%%%% Stock-based scenarios
 
@@ -531,18 +536,18 @@ wc_ratio =    0.2 # Ratio of asphalt wearing course to full road thickness
 wc_LT_lc =   12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
 wc_LT_hc =    8 # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
 
-# Road markings (Source: Burghardt & Pashkevich 2020)
+# # Road markings (Source: Burghardt & Pashkevich 2020)
 # rm_LT_plast = 2 # Initial cold plastic layer has LT of 2 years 
 # rm_LT_paint = 1 # 0.5 kg/m2 paint is added after 1 year to renew
 # rm_LT_glass = 1 # Glass beads are replaced after one year (0.4 kg/m2 applied afer one year with an original 0.35 kg/m2 of glass beads)
 
-# Guardrails (Source: Guerrieri et al. 2015)
-gr_repl =     0.0055 # Replacement factor: 0.55% (11% per LT of 20 years to be replaced)
+# # Guardrails (Source: Guerrieri et al. 2015)
+# gr_repl =     0.0055 # Replacement factor: 0.55% (11% per LT of 20 years to be replaced)
 
 # Calculation 
 
 list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge', 'road_local_tunnel', 'road_rural_tunnel']
-list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt']
+list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt', 'road_parking_surface']
 
 def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculate maintenance flows
 
@@ -602,17 +607,35 @@ del columns_order
 
 # filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_primary_tunnel']
 
-del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, rm_LT_glass, rm_LT_paint, rm_LT_plast, gr_repl, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio
+del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio
 
 #%% Analysis
 
 #%%% Filter
 
 # Total stocks per scenario
-stocks_scenarios_overview = stocks_forecast_comb.copy()
-stocks_scenarios_overview = stocks_scenarios_overview[stocks_scenarios_overview['Sensit'] == 'mean'] # Select sensitivity
-stocks_scenarios_overview = stocks_scenarios_overview.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
-stocks_scenarios_overview = stocks_scenarios_overview.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+scenarios_overview_stocks = stocks_forecast_comb.copy()
+scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_stocks = scenarios_overview_stocks.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+scenarios_overview_stocks = scenarios_overview_stocks.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+
+# Total flows per scenario
+scenarios_overview_flows = stocks_forecast_comb.copy()
+scenarios_overview_flows = scenarios_overview_flows[scenarios_overview_flows['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_flows = scenarios_overview_flows.groupby(['Scenario', 'Sensit', 'Year'])['Flows_total'].sum().reset_index()
+scenarios_overview_flows = scenarios_overview_flows.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_total').reset_index()
+
+# Total expansion flows per scenario
+scenarios_overview_flows_exp = stocks_forecast_comb.copy()
+scenarios_overview_flows_exp = scenarios_overview_flows_exp[scenarios_overview_flows_exp['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_flows_exp = scenarios_overview_flows_exp.groupby(['Scenario', 'Sensit', 'Year'])['Flows_exp'].sum().reset_index()
+scenarios_overview_flows_exp = scenarios_overview_flows_exp.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_exp').reset_index()
+
+# Total maintenance flows per scenario
+scenarios_overview_flows_maint = stocks_forecast_comb.copy()
+scenarios_overview_flows_maint = scenarios_overview_flows_maint[scenarios_overview_flows_maint['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_flows_maint = scenarios_overview_flows_maint.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
+scenarios_overview_flows_maint = scenarios_overview_flows_maint.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
 
 #%%% Colors and orders
 
@@ -754,9 +777,9 @@ ord_inc = ['HI', 'UMI', 'LMI', 'LI']
 
 #%%% Material stocks
 
-#%%%% Stocks (scenario comparison)
+#%%%% Total stocks (scenario comparison)
 
-pivot_df = stocks_scenarios_overview.copy()
+pivot_df = scenarios_overview_stocks.copy()
 pivot_df = pivot_df[pivot_df['Year'] != '2023']
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
@@ -767,6 +790,23 @@ for scenario in pivot_df['Scenario'].unique():
 
 plt.xlabel('Year')
 plt.ylabel('Material stocks (kg)')
+plt.title('Global mobility infrastructure')
+plt.legend(title='Scenario')
+plt.grid(True)
+plt.show()
+
+#%%%% Total flows (scenario comparison)
+
+pivot_df = scenarios_overview_flows.copy()
+pivot_df['Year'] = pivot_df['Year'].astype(int)
+pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
+
+for scenario in pivot_df['Scenario'].unique():
+    scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
+    plt.plot(scenario_data['Year'], scenario_data['Flows_total'], label=scenario)
+
+plt.xlabel('Year')
+plt.ylabel('Material flows (kg/a)')
 plt.title('Global mobility infrastructure')
 plt.legend(title='Scenario')
 plt.grid(True)
