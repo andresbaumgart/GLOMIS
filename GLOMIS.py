@@ -8,10 +8,14 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
+# Why drop in flows drom 2025 to 2026?
+# Stop Sc6 from applying increased lifetimes to years 2023 to 2025 
+
 # Scenarios
-## Sc2: Add time-delay to construction (curve)
+## Sc2: Add time-delay to construction (curve) (if easily implementable)
 ## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level
 ## Sc3: When implementing, also reduces parking space and fuel stations required because less cars and traffic
+## Sc3: If using stock-driven approach: Select best practice country stock levels to converge to
 ## Sc4: ## When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
 ## Couple parameters: if population changes, pkm change, thus changing stock expansion and maintenance requirements 
 ## Sc4/5: Currently, prospective stocks in 2050 are set (if 0, this means an active demolition: add delay?)
@@ -315,10 +319,10 @@ stocks_ScP2_calc_total['Area_low_cap_total'] /= 10
 stocks_ScP2_calc_total['Area_high_cap_total'] /= 10
 stocks_ScP2_calc_total['POP'] /= 10
 
-stocks_ScP2_calc_total = stocks_ScP2_calc_total[stocks_ScP2_calc_total['Year'] == 2024]
+stocks_ScP2_calc_total = stocks_ScP2_calc_total[stocks_ScP2_calc_total['Year'] == 2025]
 
 stocks_ScP2_calc_shares = stocks_ScP2_calc.copy()
-stocks_ScP2_calc_shares = stocks_ScP2_calc_shares[stocks_ScP2_calc_shares['Year'] == 2024]
+stocks_ScP2_calc_shares = stocks_ScP2_calc_shares[stocks_ScP2_calc_shares['Year'] == 2025]
 stocks_ScP2_calc_shares['FU_cap'] /= 10
 stocks_ScP2_calc_shares['Area_cap'] /= 10
 stocks_ScP2_calc_shares['Area_low_cap'] /= 10
@@ -386,8 +390,7 @@ stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
 
 #%%%%%% Calculation of convergence scenarios
 
-stocks_Sc_target_list = [stocks_ScP2_target, 
-                         stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
+stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
 
 # Replace stocks for target year as defined in stocks_Sc_target_list and linearly interpolate from base to target year
 
@@ -410,11 +413,11 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
     else:
         continue
     
-    cols_to_nan = [str(year) for year in range(2025, 2100)] # Convert column names to strings
+    cols_to_nan = [str(year) for year in range(2026, 2100)] # Convert column names to strings
     df = locals()[f'stocks_forecast_{scenario_col}']
     
     df.loc[:, cols_to_nan] = np.nan # Set columns base and target year to NaN
-    df.loc[:, '2024':'2100'] = df.loc[:, '2024':'2100'].interpolate(method='linear', axis=1) # Linearly interpolate between base and target year
+    df.loc[:, '2025':'2100'] = df.loc[:, '2025':'2100'].interpolate(method='linear', axis=1) # Linearly interpolate between base and target year
     
 del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, i, parameter_value, scenario_col
 
@@ -443,15 +446,15 @@ def scenario_process_P4 (stocks_forecast_df, param_value):
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2050'] = \
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2050'] * 0.5 # Half 2050 value for parking_surface (assumes a doubling of car sharing (half of vehicles required))
             
-        for year in range(2025, 2050):
+        for year in range(2026, 2050):
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', str(year)] = np.nan
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', str(year)] = np.nan
             
-        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2024':'2050'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2025':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2025':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
 
-        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2024':'2050'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2025':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2025':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
         
     return stocks_forecast_df    
     
@@ -471,20 +474,20 @@ def scenario_process_P5(stocks_forecast_df, param_value):
     
     if param_value == 'P5':
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2050'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024'] # Set 2050 values to 2024 values for 'other_fuel_station' (assumes to further increase)
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2025'] # Set 2050 values to 2024 values for 'other_fuel_station' (assumes to further increase)
         
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2050'] = \
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2050'] * 10 # Multiply 2050 values by facto 10 for 'other_charging_station'
         
-        for year in range(2025, 2050):
+        for year in range(2026, 2050):
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', str(year)] = np.nan
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', str(year)] = np.nan
             
-        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024':'2050'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2025':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_fuel_station', '2025':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
 
-        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2024':'2050'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2024':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2025':'2050'] = \
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'other_charging_station', '2025':'2050'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
         
     return stocks_forecast_df
 
@@ -603,11 +606,10 @@ stocks_forecast_comb = pd.concat(stocks_forecast_dict.values(), ignore_index=Tru
 columns_order = ['Scenario'] + [col for col in stocks_forecast_comb.columns if col != 'Scenario']
 stocks_forecast_comb = stocks_forecast_comb[columns_order]
 stocks_forecast_comb = stocks_forecast_comb.sort_values(by=['Scenario', 'ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'])
-del columns_order
+
+del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order
 
 # filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_primary_tunnel']
-
-del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio
 
 #%% Analysis
 
@@ -798,6 +800,7 @@ plt.show()
 #%%%% Total flows (scenario comparison)
 
 pivot_df = scenarios_overview_flows.copy()
+pivot_df = pivot_df[pivot_df['Year'] != '2023']
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
 
@@ -814,107 +817,120 @@ plt.show()
         
 #%%%% Stocks by material
 
-# def aggr_stocks_global_mat(df):
-#     global_mat_stocks = df[df['Year'] != '2023']
-#     global_mat_stocks = global_mat_stocks.groupby(['Year', 'Material'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Material', aggfunc='sum', fill_value=0)
-#     global_mat_stocks = global_mat_stocks.reindex(columns=ord_mat)
-#     return global_mat_stocks
+def aggr_stocks_global_mat(df):
+    global_mat_stocks = df[df['Year'] != '2023']
+    global_mat_stocks = global_mat_stocks[global_mat_stocks['Sensit'] == 'mean']
+    global_mat_stocks = global_mat_stocks.groupby(['Year', 'Material'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Material', aggfunc='sum', fill_value=0)
+    global_mat_stocks = global_mat_stocks.reindex(columns=ord_mat)
+    return global_mat_stocks
 
-# def plot_stocks_global_mat(global_mat_stocks, df_name):
-#     years = global_mat_stocks.index
-#     materials = global_mat_stocks.columns
-#     by_material = global_mat_stocks.T.values
+def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/figures/stocks_mat'):
+    years = global_mat_stocks.index
+    materials = global_mat_stocks.columns
+    by_material = global_mat_stocks.T.values
 
-#     col_mat_list = [col_mat[material] for material in materials]
+    col_mat_list = [col_mat[material] for material in materials]
 
-#     plt.figure(figsize=(12, 8))
-#     plt.stackplot(years, by_material, labels=materials, colors=col_mat_list, alpha=0.8)
+    plt.figure(figsize=(12, 8))
+    plt.stackplot(years, by_material, labels=materials, colors=col_mat_list, alpha=0.8)
 
-#     plt.title('Global mobility infrastructure')
-#     plt.suptitle(df_name, fontsize=10, y=0.93)
-#     plt.xlabel('Year')
-#     plt.ylabel('Material stocks (kg)')
-#     plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5))
-#     plt.xticks(ticks=years[::2], labels=years[::2])
-#     plt.grid(True)
-#     plt.show()
+    plt.title('Global mobility infrastructure')
+    plt.suptitle(df_name, fontsize=10, y=0.93)
+    plt.xlabel('Year')
+    plt.ylabel('Material stocks (kg)')
+    plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5))
+    plt.xticks(ticks=years[::2], labels=years[::2])
+    plt.grid(True)
 
-# for i in range(1, 8):
-#     stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+    filename = os.path.join(output_folder, f"{df_name}.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
     
-#     if stocks_forecast_p is not None:
-#         global_mat_stocks_p = aggr_stocks_global_mat(stocks_forecast_p)
-#         plot_stocks_global_mat(global_mat_stocks_p, f'stocks_forecast_ScP{i}')
+    if stocks_forecast_p is not None:
+        global_mat_stocks_p = aggr_stocks_global_mat(stocks_forecast_p)
+        plot_stocks_global_mat(global_mat_stocks_p, f'stocks_forecast_ScP{i}')
         
-# #%%%% Stocks by type
+#%%%% Stocks by type            
 
-# def aggr_stocks_global_typ(df):
-#     global_typ_stocks = df[df['Year'] != '2023']
-#     global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type', aggfunc='sum', fill_value=0)
-#     global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ)
-#     return global_typ_stocks
+def aggr_stocks_global_typ(df):
+    global_typ_stocks = df[df['Year'] != '2023']
+    global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
+    global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type', aggfunc='sum', fill_value=0)
+    global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ)
+    return global_typ_stocks
 
-# def plot_stocks_global_typ(global_typ_stocks, df_name):
-#     years = global_typ_stocks.index
-#     types = global_typ_stocks.columns
-#     by_type = global_typ_stocks.T.values
+def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ'):
+    years = global_typ_stocks.index
+    types = global_typ_stocks.columns
+    by_type = global_typ_stocks.T.values
 
-#     col_typ_list = [col_typ[material] for material in types]
+    col_typ_list = [col_typ[material] for material in types]
 
-#     plt.figure(figsize=(12, 8))
-#     plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
+    plt.figure(figsize=(12, 8))
+    plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
 
-#     plt.title('Global mobility infrastructure')
-#     plt.suptitle(df_name, fontsize=10, y=0.93)
-#     plt.xlabel('Year')
-#     plt.ylabel('Material stocks (kg)')
-#     plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5))
-#     plt.xticks(ticks=years[::2], labels=years[::2])
-#     plt.grid(True)
-#     plt.show()
+    plt.title('Global mobility infrastructure')
+    plt.suptitle(df_name, fontsize=10, y=0.93)
+    plt.xlabel('Year')
+    plt.ylabel('Material stocks (kg)')
+    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5))
+    plt.xticks(ticks=years[::2], labels=years[::2])
+    plt.grid(True)
 
-# for i in range(1, 8):
-#     stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+    filename = os.path.join(output_folder, f"{df_name}.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
     
-#     if stocks_forecast_p is not None:
-#         global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
-#         plot_stocks_global_typ(global_typ_stocks_p, f'stocks_forecast_ScP{i}')    
+    if stocks_forecast_p is not None:
+        global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
+        plot_stocks_global_typ(global_typ_stocks_p, f'stocks_forecast_ScP{i}')            
 
-# #%%%% Stocks by income
+#%%%% Stocks by income
 
-# def aggr_stocks_global_inc(df):
-#     global_inc_stocks = df[df['Year'] != '2023']
-#     global_inc_stocks = pd.merge(global_inc_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
-#     global_inc_stocks = global_inc_stocks[['Year', 'Stocks', 'region_code']]
-#     global_inc_stocks = global_inc_stocks.groupby(['Year', 'region_code'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='region_code', aggfunc='sum', fill_value=0)
-#     global_inc_stocks = global_inc_stocks.reindex(columns=ord_inc)
-#     return global_inc_stocks
+def aggr_stocks_global_inc(df):
+    global_inc_stocks = df[df['Year'] != '2023']
+    global_inc_stocks = global_inc_stocks[global_inc_stocks['Sensit'] != 'mean']
+    global_inc_stocks = pd.merge(global_inc_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
+    global_inc_stocks = global_inc_stocks[['Year', 'Stocks', 'region_code']]
+    global_inc_stocks = global_inc_stocks.groupby(['Year', 'region_code'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='region_code', aggfunc='sum', fill_value=0)
+    global_inc_stocks = global_inc_stocks.reindex(columns=ord_inc)
+    return global_inc_stocks
 
-# def plot_stocks_global_inc(global_inc_stocks, df_name):
-#     years = global_inc_stocks.index
-#     income = global_inc_stocks.columns
-#     by_income = global_inc_stocks.T.values
+def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/figures/stocks_inc'):
+    years = global_inc_stocks.index
+    income = global_inc_stocks.columns
+    by_income = global_inc_stocks.T.values
 
-#     col_inc_list = [col_inc[region_code] for region_code in income]
+    col_inc_list = [col_inc[region_code] for region_code in income]
 
-#     plt.figure(figsize=(12, 8))
-#     plt.stackplot(years, by_income, labels=income, colors=col_inc_list, alpha=0.8)
+    plt.figure(figsize=(12, 8))
+    plt.stackplot(years, by_income, labels=income, colors=col_inc_list, alpha=0.8)
 
-#     plt.title('Global mobility infrastructure')
-#     plt.suptitle(df_name, fontsize=10, y=0.93)
-#     plt.xlabel('Year')
-#     plt.ylabel('Material stocks (kg)')
-#     plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5))
-#     plt.xticks(ticks=years[::2], labels=years[::2])
-#     plt.grid(True)
-#     plt.show()
+    plt.title('Global mobility infrastructure')
+    plt.suptitle(df_name, fontsize=10, y=0.93)
+    plt.xlabel('Year')
+    plt.ylabel('Material stocks (kg)')
+    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5))
+    plt.xticks(ticks=years[::2], labels=years[::2])
+    plt.grid(True)
 
-# for i in range(1, 8):
-#     stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+    filename = os.path.join(output_folder, f"{df_name}.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
     
-#     if stocks_forecast_p is not None:
-#         global_inc_stocks_p = aggr_stocks_global_inc(stocks_forecast_p)
-#         plot_stocks_global_inc(global_inc_stocks_p, f'stocks_forecast_ScP{i}')        
+    if stocks_forecast_p is not None:
+        global_inc_stocks_p = aggr_stocks_global_inc(stocks_forecast_p)
+        plot_stocks_global_inc(global_inc_stocks_p, f'stocks_forecast_ScP{i}')     
+              
 
 # #%%% Material flows 
 
