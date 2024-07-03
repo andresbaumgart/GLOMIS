@@ -8,11 +8,14 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-# Why drop in flows drom 2025 to 2026? -> Stop Sc6 from applying increased lifetimes to years 2023 to 2025 
-# Add guardrail and road sign calculation (MIs exist)
+# Priority
+
+## Why drop in flows drom 2025 to 2026? 
+## Stop Sc6 from applying increased lifetimes to years 2023 to 2025 
 
 # General 
 
+## Add guardrail and road sign calculation (MIs exist)
 ## Expansion: Currently, flows are the same every year because of linear interpolation without delay curve: add delay
 ## Age-cohort model: Add age-cohort model with survival functions from MISO2
 ## Age-cohort model: Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
@@ -20,13 +23,10 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 # Scenarios
 
 ## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level
-
 ## Sc3: Stock-driven approach: Identify countries whose stock level to converge to based on absolute t/cap or share of rail in total infratructure
 ## Sc3: When implementing, also reduces parking space and fuel stations required because less cars and traffic
-
 ## Sc4/5: Currently, prospective stocks in 2050 are set (if 0, this means an active demolition: add delay?)
 ## Sc5: Half t/cap by 2010 (reflecting 50% decrease in cars and parking lots required) – if this is less than 2025 t/cap, then set to 2025 value (lower limit)
-
 ## Sc6: Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Sc6: When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
 
