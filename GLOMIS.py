@@ -10,8 +10,8 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # Priority
 
-## Why drop in flows drom 2025 to 2026? 
 ## Stop Sc6 from applying increased lifetimes to years 2023 to 2025 
+## Harmonize plots: same scale (upper bound: 7 Gt) and change units to Mt/Gt
 
 # General 
 
@@ -36,8 +36,6 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-import matplotlib.ticker as ticker
-import seaborn as sns
 from functools import reduce
 
 #%% Input 
@@ -244,7 +242,7 @@ stocks_forecast_calc = stocks_forecast_calc.dropna(subset=['Type', 'Material'])
 
 columns_to_update = ['FU', 'Area', 'Area_low', 'Area_high', 'Stocks', 'Stocks_low', 'Stocks_high']
 for column in columns_to_update:
-    stocks_forecast_calc[column] = stocks_forecast_calc['Energy'] * stocks_forecast_calc[f'{column}_energ']
+    stocks_forecast_calc[column] = stocks_forecast_calc['Energy'] * stocks_forecast_calc[f'{column}_energ'] # Couple baseline stocks with energy to forecast future stocks
 
 stocks_forecast_calc = stocks_forecast_calc.dropna(subset=['Year'])
 
@@ -253,15 +251,20 @@ stocks_forecast_low = stocks_forecast_calc[['ISO3_CODE', 'Type', 'Material', 'Ye
 stocks_forecast_high = stocks_forecast_calc[['ISO3_CODE', 'Type', 'Material', 'Year', 'FU', 'Area_high', 'Stocks_high']].rename(columns=lambda x: x.replace('_high', '')).assign(Sensit='high').melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], value_vars=['FU', 'Area', 'Stocks'], var_name='Variable', value_name='Value').pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Value', aggfunc='first')
 
 stocks_forecast = pd.concat([stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high], axis=0).reset_index()
-stocks_forecast.rename(columns={col: str(col) for col in range(2023, 2101)}, inplace=True)
+stocks_forecast.rename(columns={col: str(col) for col in range(2022, 2101)}, inplace=True)
 
-columns_to_drop = [2020, 2021, 2022]
+columns_to_drop = [2020, 2021]
 stocks_forecast = stocks_forecast.drop(columns=columns_to_drop, errors='ignore')
     
 stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i in range(1, 7)} # Change last value depending on number of scenarios
 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
+
+filt = stocks_forecast_ScP1[stocks_forecast_ScP1['Type'] == 'road_local']
+filt = filt[filt['ISO3_CODE'] == 'USA']
+filt = filt[filt['Material'] == 'aggregates']
+filt = filt[filt['Sensit'] == 'mean']
 
 #%%%% Stock-based scenarios
 
@@ -363,8 +366,6 @@ stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
 
 stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target] # If scenarios are added, add here and in stocks_forecasts below                                                    
 
-# Replace stocks for target year as defined in stocks_Sc_target_list and linearly interpolate from base to target year
-
 for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']):
     parameter_value = input_para.loc[input_para['Parameter_no'] == 'C1', scenario_col].iloc[0]
     
@@ -372,24 +373,25 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
         locals()[f'stocks_forecast_ScP{i+1}'] = stocks_forecast.copy()
         
     elif parameter_value in ['P2', 'P3']:
-        stocks_Sc_target_list = globals()[f'stocks_ScP{int(parameter_value[-1])}_target']  # Get the corresponding dataframe
-        merged_df = pd.merge(stocks_forecast, # Merge and replace target year column with scenaro target year column
+        stocks_Sc_target_list = globals()[f'stocks_ScP{int(parameter_value[-1])}_target'] # Allocate corresponding dataframe
+        merged_df = pd.merge(stocks_forecast, # Merge and replace target year column with scenario target year column as defined in stocks_Sc_target_list
                               stocks_Sc_target_list[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100_sc']],
                               on=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'],
                               how='left')
-        merged_df['2100'] = merged_df['2100_sc'] # Replace target year value with scenario value'
+        merged_df['2100'] = merged_df['2100_sc'] # Replace target year value with scenario value
         merged_df.drop(columns=['2100_sc'], inplace=True)
         locals()[f'stocks_forecast_ScP{i+1}'] = merged_df
         
+        # Apply linear interpolation only for P2 and P3
+        cols_to_nan = [str(year) for year in range(2026, 2100)] # Convert column names to strings
+        merged_df.loc[:, cols_to_nan] = np.nan # Set columns base and target year to NaN
+        merged_df.loc[:, '2025':'2100'] = merged_df.loc[:, '2025':'2100'].interpolate(method='linear', axis=1) # Linearly interpolate between base and target year
+
+        locals()[f'stocks_forecast_ScP{i+1}'] = merged_df
+    
     else:
         continue
-    
-    cols_to_nan = [str(year) for year in range(2026, 2100)] # Convert column names to strings
-    df = locals()[f'stocks_forecast_{scenario_col}']
-    
-    df.loc[:, cols_to_nan] = np.nan # Set columns base and target year to NaN
-    df.loc[:, '2025':'2100'] = df.loc[:, '2025':'2100'].interpolate(method='linear', axis=1) # Linearly interpolate between base and target year
-    
+
 stocks_forecast_dict = {name: df for name, df in globals().items() if name.startswith('stocks_forecast_ScP') and isinstance(df, pd.DataFrame)}
 
 years_drop = [str(i) for i in range(2051, 2101)] # Drop all years after 2050 from dataframes 
@@ -398,7 +400,13 @@ for key, df in stocks_forecast_dict.items():
     stocks_forecast_dict[key] = df.drop(columns=years_drop)
     
 for key, df in stocks_forecast_dict.items():
-    globals()[key] = df    
+    globals()[key] = df   
+
+filt = stocks_forecast_ScP1[stocks_forecast_ScP1['Type'] == 'road_local']
+filt = filt[filt['ISO3_CODE'] == 'USA']
+filt = filt[filt['Material'] == 'aggregates']
+filt = filt[filt['Sensit'] == 'mean']
+
 
 #%%%%% Check 2: Car sharing
 
@@ -503,19 +511,16 @@ for key, df in stocks_forecast_dict.items():
 #%%%% Maintenance flows
 
 # Lifetime specifications
-wc_ratio =    0.2 # Ratio of asphalt wearing course to full road thickness
-wc_LT_lc =   12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
-wc_LT_hc =    8 # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
+wc_ratio =  0.2 # Ratio of asphalt wearing course to full road thickness
+wc_LT_lc = 12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
+wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
 
-# # Road markings (Source: Burghardt & Pashkevich 2020)
+# Road markings (Source: Burghardt & Pashkevich 2020)
 # rm_LT_plast = 2 # Initial cold plastic layer has LT of 2 years 
 # rm_LT_paint = 1 # 0.5 kg/m2 paint is added after 1 year to renew
 # rm_LT_glass = 1 # Glass beads are replaced after one year (0.4 kg/m2 applied afer one year with an original 0.35 kg/m2 of glass beads)
 
-# # Guardrails (Source: Guerrieri et al. 2015)
-# gr_repl =     0.0055 # Replacement factor: 0.55% (11% per LT of 20 years to be replaced)
-
-# Calculation 
+# gr_repl =     0.0055 # Guardrails (Source: Guerrieri et al. 2015); replacement factor: 0.55% (11% per LT of 20 years to be replaced)
 
 list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge', 'road_local_tunnel', 'road_rural_tunnel']
 list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt', 'road_parking_surface']
@@ -575,42 +580,50 @@ columns_order = ['Scenario'] + [col for col in stocks_forecast_comb.columns if c
 stocks_forecast_comb = stocks_forecast_comb[columns_order]
 stocks_forecast_comb = stocks_forecast_comb.sort_values(by=['Scenario', 'ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'])
 
-# filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_primary_tunnel']
-
 #%% Analysis
 
 #%%% Totals overview
 
+select_sensit = 'mean' # Select sensitivity: low, mean, high
+
 # Total stocks per scenario
 scenarios_overview_stocks = stocks_forecast_comb.copy()
-scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == select_sensit] 
 scenarios_overview_stocks = scenarios_overview_stocks.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
 scenarios_overview_stocks = scenarios_overview_stocks.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
 
 # Total flows per scenario
 scenarios_overview_flows = stocks_forecast_comb.copy()
-scenarios_overview_flows = scenarios_overview_flows[scenarios_overview_flows['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_flows = scenarios_overview_flows[scenarios_overview_flows['Sensit'] == select_sensit] 
 scenarios_overview_flows = scenarios_overview_flows.groupby(['Scenario', 'Sensit', 'Year'])['Flows_total'].sum().reset_index()
 scenarios_overview_flows = scenarios_overview_flows.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_total').reset_index()
 
 # Total expansion flows per scenario
 scenarios_overview_flows_exp = stocks_forecast_comb.copy()
-scenarios_overview_flows_exp = scenarios_overview_flows_exp[scenarios_overview_flows_exp['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_flows_exp = scenarios_overview_flows_exp[scenarios_overview_flows_exp['Sensit'] == select_sensit] 
 scenarios_overview_flows_exp = scenarios_overview_flows_exp.groupby(['Scenario', 'Sensit', 'Year'])['Flows_exp'].sum().reset_index()
 scenarios_overview_flows_exp = scenarios_overview_flows_exp.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_exp').reset_index()
 
 # Total maintenance flows per scenario
 scenarios_overview_flows_maint = stocks_forecast_comb.copy()
-scenarios_overview_flows_maint = scenarios_overview_flows_maint[scenarios_overview_flows_maint['Sensit'] == 'mean'] # Select sensitivity
+scenarios_overview_flows_maint = scenarios_overview_flows_maint[scenarios_overview_flows_maint['Sensit'] == select_sensit] 
 scenarios_overview_flows_maint = scenarios_overview_flows_maint.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
 scenarios_overview_flows_maint = scenarios_overview_flows_maint.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
+
+# Filter
+
+filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_local']
+filt = filt[filt['ISO3_CODE'] == 'USA']
+filt = filt[filt['Material'] == 'aggregates']
+filt = filt[filt['Scenario'] == 'ScP1']
+filt = filt[filt['Sensit'] == 'mean']
 
 # del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, i, parameter_value, scenario_col
 # del input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_trans, invent_OSM_trans, invent_OSM_stocks, invent_runways_stocks, invent_other_trans, input_runways_codes, input_runways_surface, input_widths, input_widths_low, input_widths_high, input_MI, input_MI_mean, input_MI_low, input_MI_high, invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs, typ_other_gr, typ_other_rm, typ_other_rs
 # del iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value
 # del input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop
 # del stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_pop_2100
-# del cols_to_nan, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order
+# del cols_to_nan, mat_no, key, input_LT, input_LT_ext, input_lt_to_use, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order
 
 #%%% Visualisation settings
 
@@ -756,7 +769,7 @@ ord_inc = ['HI', 'UMI', 'LMI', 'LI']
 #%%%% Total stocks (scenario comparison)
 
 pivot_df = scenarios_overview_stocks.copy()
-pivot_df = pivot_df[pivot_df['Year'] != '2023']
+pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
 
@@ -774,7 +787,7 @@ plt.show()
 #%%%% Total flows (scenario comparison)
 
 pivot_df = scenarios_overview_flows.copy()
-pivot_df = pivot_df[pivot_df['Year'] != '2023']
+pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
 
@@ -785,7 +798,7 @@ for scenario in pivot_df['Scenario'].unique():
 plt.xlabel('Year')
 plt.ylabel('Material flows (kg/a)')
 plt.title('Global mobility infrastructure')
-plt.legend(title='Scenario')
+plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
 plt.grid(True)
 plt.show()
 
