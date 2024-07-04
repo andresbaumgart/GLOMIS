@@ -322,7 +322,7 @@ stocks_ScP2_calc_shares = stocks_ScP2_calc_shares
 
 stocks_ScP2_calc_2100 = stocks_ScP2_calc_total.copy()
 
-ScP2_stocks_threshold = 100 # Decent stock levels scenario threshold
+ScP2_stocks_threshold = 150 # Decent stock levels scenario threshold
 
 stocks_ScP2_calc_2100.loc[stocks_ScP2_calc_2100['Stocks_cap_total'] <= ScP2_stocks_threshold, 'Stocks_cap_total'] = ScP2_stocks_threshold # Setting Stocks_cap to treshold
 
@@ -852,7 +852,7 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
     plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5))
     plt.xticks(ticks=years[::2], labels=years[::2])
     plt.grid(True)
-    plt.ylim(0, 700) 
+    plt.ylim(0, 800) 
 
     filename = os.path.join(output_folder, f"{df_name}_mat.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -891,7 +891,7 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5))
     plt.xticks(ticks=years[::2], labels=years[::2])
     plt.grid(True)
-    plt.ylim(0, 700)
+    plt.ylim(0, 800)
 
     filename = os.path.join(output_folder, f"{df_name}_typ.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -932,7 +932,7 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5))
     plt.xticks(ticks=years[::2], labels=years[::2])
     plt.grid(True)
-    plt.ylim(0, 700)
+    plt.ylim(0, 800)
 
     filename = os.path.join(output_folder, f"{df_name}_inc.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
