@@ -63,8 +63,6 @@ input_MI = reduce(lambda left, right: pd.merge(left, right, on=['Region_MI', 'Ma
 
 input_LT = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_LT.xlsx'), sheet_name='values') # Lifetime assumptions
 input_LT = input_LT[['Region', 'Material', 'Type', 2023]].rename(columns={2023: 'LT'}).rename(columns={'Region': 'Region_LT'})
-input_LT_ext = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_LT.xlsx'), sheet_name='values_ext') # Lifetime assumptions
-input_LT_ext = input_LT_ext[['Region', 'Material', 'Type', 2023]].rename(columns={2023: 'LT'}).rename(columns={'Region': 'Region_LT'})
 
 input_widths = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_widths.xlsx'), sheet_name='values') # Width assumptions (until areas are calculated in GIS)
 input_widths = input_widths[['Region', 'Material', 'Type', 2023]].rename(columns={2023: 'Width'}).rename(columns={'Region': 'Region_widths'}).drop(columns=['Material'])
@@ -262,11 +260,6 @@ stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
 
-filt = stocks_forecast_ScP1[stocks_forecast_ScP1['Type'] == 'road_local']
-filt = filt[filt['ISO3_CODE'] == 'USA']
-filt = filt[filt['Material'] == 'aggregates']
-filt = filt[filt['Sensit'] == 'mean']
-
 #%%%% Stock-based scenarios
 
 #%%%%% Check 1: Forecast / convergence
@@ -361,7 +354,7 @@ stocks_ScP2_target = pd.concat([stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_lo
 # Global shift towards a rail-dominated modal split
 
 stocks_ScP3_target = stocks_forecast.copy()
-stocks_ScP3_target['2100'] = stocks_ScP3_target['2100'] * 1.5 # ScP3: Convergence to rail-based infrastructure 
+stocks_ScP3_target['2100'] = stocks_ScP3_target['2100'] * 1.2 # ScP3: Convergence to rail-based infrastructure 
 stocks_ScP3_target = stocks_ScP3_target[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100']]
 stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
 
@@ -404,11 +397,6 @@ for key, df in stocks_forecast_dict.items():
     
 for key, df in stocks_forecast_dict.items():
     globals()[key] = df   
-
-filt = stocks_forecast_ScP1[stocks_forecast_ScP1['Type'] == 'road_local']
-filt = filt[filt['ISO3_CODE'] == 'USA']
-filt = filt[filt['Material'] == 'aggregates']
-filt = filt[filt['Sensit'] == 'mean']
 
 #%%%%% Check 2: Car sharing
 
@@ -592,7 +580,9 @@ for key in stocks_forecast_dict:
 
 df_list = [stocks_forecast_dict[key] for key in stocks_forecast_dict]
 
-#%%% Dataframe aggregation
+#%%% Dataframe merging and aggregation
+
+# Combined full dataframe
 
 for key in stocks_forecast_dict:
     scenario_value = key.split('stocks_forecast_')[-1]
@@ -602,6 +592,41 @@ stocks_forecast_comb = pd.concat(stocks_forecast_dict.values(), ignore_index=Tru
 columns_order = ['Scenario'] + [col for col in stocks_forecast_comb.columns if col != 'Scenario']
 stocks_forecast_comb = stocks_forecast_comb[columns_order]
 stocks_forecast_comb = stocks_forecast_comb.sort_values(by=['Scenario', 'ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'])
+
+# Dictionary with aggregated types
+
+def aggr_stocks_forecast_dict(stocks_forecast_dict, corresp_types):
+    aggregated_dict = {}
+    
+    for key, df in stocks_forecast_dict.items():
+        df = df.merge(corresp_types, on='Type', how='inner')
+        aggregated_df = df.groupby(['ISO3_CODE', 'Type_pub', 'Material', 'Sensit', 'Year', 'Scenario'], as_index=False).agg({
+            'Area': 'sum',
+            'FU': 'sum',
+            'Stocks': 'sum',
+            'Flows_exp': 'sum',
+            'Flows_maint': 'sum',
+            'Flows_total': 'sum'})
+        
+        aggregated_dict[key] = aggregated_df
+        
+    return aggregated_dict
+
+stocks_forecast_aggr_dict = aggr_stocks_forecast_dict(stocks_forecast_dict, corresp_types)
+
+for key, df in stocks_forecast_aggr_dict.items():
+    # Check if the dataframe has the necessary columns
+    if all(col in df.columns for col in ['Stocks', 'Flows_exp', 'Flows_maint', 'Flows_total']):
+        # Multiply the specified columns by 0.5
+        df[['Area', 'FU', 'Stocks', 'Flows_exp', 'Flows_maint', 'Flows_total']] *= 0.5
+    else:
+        # Handle case where columns are missing
+        print(f"Columns missing in dataframe '{key}': Stocks, Flows_exp, Flows_maint, Flows_total")
+
+for key in stocks_forecast_dict:
+    globals()[f"aggr_{key}"] = stocks_forecast_aggr_dict[key]    
+
+df_list = [stocks_forecast_aggr_dict[key] for key in stocks_forecast_aggr_dict]
 
 #%% Analysis
 
@@ -635,11 +660,18 @@ scenarios_overview_flows_maint = scenarios_overview_flows_maint.pivot(index=['Se
 
 # Filter
 
-filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_local']
+filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_motorway']
 filt = filt[filt['ISO3_CODE'] == 'USA']
 filt = filt[filt['Material'] == 'aggregates']
 filt = filt[filt['Scenario'] == 'ScP1']
 filt = filt[filt['Sensit'] == 'mean']
+
+
+filt1 = aggr_stocks_forecast_ScP1[aggr_stocks_forecast_ScP1['Type_pub'] == 'Motorways']
+filt1 = filt1[filt1['ISO3_CODE'] == 'USA']
+filt1 = filt1[filt1['Material'] == 'aggregates']
+filt1 = filt1[filt1['Scenario'] == 'ScP1']
+filt1 = filt1[filt1['Sensit'] == 'mean']
 
 #%%% Visualisation settings
 
@@ -718,9 +750,30 @@ col_typ = {
             'other_fuel_station':       '#A548FF',
             'other_charging_station':   '#8304FF',
             
-            'other_guardrails':        '#CF00A5',
+            'other_guardrails':         '#CF00A5',
             'other_road_signs':         '#FC00C9',
             'other_road_markings':      '#FF77E4'}
+
+col_typ_aggr = {
+            'Motorways':                '#000000',
+            'Primary roads':            '#555555',
+            'Secondary roads':          '#000000',
+            'Tertiary roads':           '#555555',
+            'Local roads':              '#000000',
+            'Rural roads':              '#555555',
+            'Road bridges':             '#000000',
+            'Road tunnels':             '#555555',
+            'Railway':                  '#000000',
+            'Railway bridges':          '#555555',
+            'Railway tunnels':          '#000000',
+            'Subway':                   '#555555',
+            'Trams and other':          '#000000',
+            'Train stations':           '#555555',
+            'Parking':                  '#000000',
+            'Fuel stations':            '#555555',
+            'Charging stations':        '#000000',
+            'Associated infrastructure':'#555555'}
+
 
 ord_typ = [
             'road_motorway', 
@@ -770,6 +823,26 @@ ord_typ = [
             'other_guardrails', 
             'other_road_signs', 
             'other_road_markings']
+   
+ord_typ_aggr = [
+            'Motorways',
+            'Primary roads',
+            'Secondary roads',
+            'Tertiary roads',
+            'Local roads',
+            'Rural roads',
+            'Road bridges',
+            'Road tunnels',
+            'Railway',
+            'Railway bridges',
+            'Railway tunnels',
+            'Subway',
+            'Trams and other',
+            'Train stations',
+            'Parking',
+            'Fuel stations',
+            'Charging stations',
+            'Associated infrastructure']
     
 # Income levels
 col_inc = {
@@ -846,11 +919,12 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
     plt.stackplot(years, by_material, labels=materials, colors=col_mat_list, alpha=0.8)
 
     plt.title('Global mobility infrastructure')
-    plt.suptitle(df_name, fontsize=10, y=0.93)
-    plt.xlabel('Year')
-    plt.ylabel('Material stocks (Gt)')  
-    plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5))
-    plt.xticks(ticks=years[::2], labels=years[::2])
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Material stocks (Gt)', fontsize=14)  
+    plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.yticks(fontsize=12)
     plt.grid(True)
     plt.ylim(0, 800) 
 
@@ -867,6 +941,8 @@ for i in range(1, 7):
         
 #%%%% Stocks by type            
 
+# Disaggregated    
+        
 def aggr_stocks_global_typ(df):
     global_typ_stocks = df[df['Year'] != '2023']
     global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
@@ -884,12 +960,13 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(12, 8))
     plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure')
-    plt.suptitle(df_name, fontsize=10, y=0.93)
-    plt.xlabel('Year')
-    plt.ylabel('Material stocks (Gt)') 
-    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5))
-    plt.xticks(ticks=years[::2], labels=years[::2])
+    plt.title('Global mobility infrastructure', fontsize=14)
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Material stocks (Gt)', fontsize=14) 
+    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.yticks(fontsize=12)
     plt.grid(True)
     plt.ylim(0, 800)
 
@@ -902,7 +979,48 @@ for i in range(1, 7):
     
     if stocks_forecast_p is not None:
         global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
-        plot_stocks_global_typ(global_typ_stocks_p, f'stocks_forecast_ScP{i}')         
+        plot_stocks_global_typ(global_typ_stocks_p, f'stocks_forecast_ScP{i}') 
+        
+# Aggregated (Error: values are doubled; quick-fixed with *0.5, however, not exactly doubled)
+        
+def aggr_stocks_global_typ(df):
+    global_typ_stocks = df[df['Year'] != '2023']
+    global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
+    global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type_pub'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type_pub', aggfunc='sum', fill_value=0)
+    global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ_aggr)
+    return global_typ_stocks
+
+def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ'):
+    years = global_typ_stocks.index
+    types = global_typ_stocks.columns
+    by_type = global_typ_stocks.T.values / 1e9  # Convert to Gt
+
+    col_typ_list = [col_typ_aggr[type_] for type_ in types]
+
+    plt.figure(figsize=(12, 8))
+    plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
+
+    plt.title('Global mobility infrastructure')
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Material stocks (Gt)', fontsize=14)  
+    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.yticks(fontsize=12)
+    plt.grid(True)
+    plt.ylim(0, 800) 
+
+    filename = os.path.join(output_folder, f"{df_name}_mat.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'aggr_stocks_forecast_ScP{i}', None)
+    
+    if stocks_forecast_p is not None:
+        global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
+        plot_stocks_global_typ(global_typ_stocks_p, f'aggr_stocks_forecast_ScP{i}')
+        
 
 #%%%% Stocks by income
 
@@ -925,12 +1043,13 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(12, 8))
     plt.stackplot(years, by_income, labels=income, colors=col_inc_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure')
-    plt.suptitle(df_name, fontsize=10, y=0.93)
-    plt.xlabel('Year')
-    plt.ylabel('Material stocks (Gt)')
-    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5))
-    plt.xticks(ticks=years[::2], labels=years[::2])
+    plt.title('Global mobility infrastructure', fontsize=14)
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Material stocks (Gt)', fontsize=14)
+    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.yticks(fontsize=12)
     plt.grid(True)
     plt.ylim(0, 800)
 
