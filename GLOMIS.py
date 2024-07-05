@@ -8,11 +8,6 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-# Priority
-
-## Stop Sc6 from applying increased lifetimes to years 2023 to 2025 
-## Harmonize plots: same scale (upper bound: 7 Gt) and change units to Mt/Gt
-
 # General 
 
 ## Add guardrail and road sign calculation (MIs exist)
