@@ -10,7 +10,8 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # General 
 
-## Difference in rows in stocks_forecast, stocks_ScP2_target and stocks_ScP3_target
+## Difference in rows in stocks_forecast/stocks_ScP2_target and stocks_ScP3_target
+### Currently, in conversion to stocks_ScP3_edit_rail_melt and stocks_ScP3_shares_rail, all cases are dropped where values are 0 for all years
 
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't become less
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
@@ -364,6 +365,7 @@ stocks_ScP2_disaggr_high = stocks_ScP2_disaggr_pop.copy()
 stocks_ScP2_disaggr_high['Sensit'] = 'high'
 
 stocks_ScP2_target = pd.concat([stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high], axis=0)
+stocks_ScP2_target = stocks_ScP2_target.dropna(subset=['2100_sc'])
 
 #%%%%%% Rail-based infrastructure
 # Global shift towards a rail-dominated modal split
@@ -385,29 +387,15 @@ stocks_ScP3_total['Type_main'] = 'total'
 
 # Calculate shares of materials per FU, Sensit and Type in total road and total rail
 
-stocks_ScP3_edit_road = stocks_ScP3_edit[~stocks_ScP3_edit['Type'].str.startswith('rail_')]
 stocks_ScP3_edit_rail = stocks_ScP3_edit[stocks_ScP3_edit['Type'].str.startswith('rail_')]
-
-stocks_ScP3_edit_road_melt = stocks_ScP3_edit_road.drop(columns=['Type_main']).melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], var_name='Year', value_name='Value')
 stocks_ScP3_edit_rail_melt = stocks_ScP3_edit_rail.drop(columns=['Type_main']).melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], var_name='Year', value_name='Value')
 
-stocks_ScP3_type_sum_road = stocks_ScP3_type_sum[stocks_ScP3_type_sum['Type_main'] == 'road']
 stocks_ScP3_type_sum_rail = stocks_ScP3_type_sum[stocks_ScP3_type_sum['Type_main'] == 'rail']
-
-stocks_ScP3_type_sum_road_melt = stocks_ScP3_type_sum_road.melt(id_vars=['ISO3_CODE', 'Type_main', 'Sensit', 'Variable'], var_name='Year', value_name='Total_Value')
 stocks_ScP3_type_sum_rail_melt = stocks_ScP3_type_sum_rail.melt(id_vars=['ISO3_CODE', 'Type_main', 'Sensit', 'Variable'], var_name='Year', value_name='Total_Value')
-
-stocks_ScP3_shares_road = pd.merge(stocks_ScP3_edit_road_melt, stocks_ScP3_type_sum_road_melt, on=['ISO3_CODE', 'Sensit', 'Variable', 'Year'], how='left')
-stocks_ScP3_shares_road['Share'] = stocks_ScP3_shares_road['Value'] / stocks_ScP3_shares_road['Total_Value']
 
 stocks_ScP3_shares_rail = pd.merge(stocks_ScP3_edit_rail_melt, stocks_ScP3_type_sum_rail_melt, on=['ISO3_CODE', 'Sensit', 'Variable', 'Year'], how='left')
 stocks_ScP3_shares_rail['Share'] = stocks_ScP3_shares_rail['Value'] / stocks_ScP3_shares_rail['Total_Value']
-
-stocks_ScP3_shares_road = stocks_ScP3_shares_road.pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Share').reset_index()
-stocks_ScP3_shares_road.rename(columns={'2100': '2100_share'}, inplace=True)
-stocks_ScP3_shares_road = stocks_ScP3_shares_road[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100_share']]
-
-stocks_ScP3_shares_rail = stocks_ScP3_shares_rail.pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Share').reset_index()
+stocks_ScP3_shares_rail = stocks_ScP3_shares_rail.pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Share', fill_value=0).reset_index()
 stocks_ScP3_shares_rail.rename(columns={'2100': '2100_share'}, inplace=True)
 stocks_ScP3_shares_rail = stocks_ScP3_shares_rail[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100_share']]
 
@@ -459,6 +447,7 @@ stocks_ScP3_total_rail = stocks_ScP3_total_rail[['ISO3_CODE', 'Type_main', 'Sens
 stocks_ScP3_total_rail_disag = pd.merge(stocks_ScP3_total_rail, stocks_ScP3_shares_rail, on=['ISO3_CODE', 'Sensit', 'Variable'], how='left')
 stocks_ScP3_total_rail_disag['2100'] = stocks_ScP3_total_rail_disag['2100'] * stocks_ScP3_total_rail_disag['2100_share']
 stocks_ScP3_total_rail_disag = stocks_ScP3_total_rail_disag.drop(['2100_share', 'Type_main'], axis=1)
+stocks_ScP3_total_rail_disag = stocks_ScP3_total_rail_disag.dropna(subset=['2100'])
 
 # Add code: Take stocks_ScP3_total_rail_disag and match with stocks_forecast_ScP3
 ## For countries that are included in stocks_ScP3_iso, replace 2100 values with 2030 values from stocks_forecast_ScP3 (assumes that no further expansion beyond 2030 will occur)
@@ -472,6 +461,7 @@ def overwrite_value(row):
         return row['2100']
 
 stocks_ScP3_total_road_disag = stocks_forecast_ScP3.copy()
+stocks_ScP3_total_road_disag = stocks_ScP3_total_road_disag[~stocks_ScP3_total_road_disag['Type'].str.startswith('rail_') & ~stocks_ScP3_total_road_disag['Type'].isin(['other_runways_asphalt', 'other_runways_concrete', 'other_runways_unpaved'])]
 stocks_ScP3_total_road_disag['2100'] = stocks_ScP3_total_road_disag.apply(overwrite_value, axis=1)
 stocks_ScP3_total_road_disag.drop(columns=[str(year) for year in range(2022, 2100)], inplace=True)
 
@@ -489,13 +479,17 @@ stocks_ScP3_target.rename(columns={'2100': '2100_sc'}, inplace=True)
 
 
 
-
-
-
-
+# 33660 diff: railway rows for countries that do not have railway
 merged = stocks_ScP2_target.merge(stocks_ScP3_target, on=['ISO3_CODE', 'Type', 'Sensit', 'Material', 'Variable'], how='outer', indicator=True)
 only_in_ScP2 = merged[merged['_merge'] == 'left_only']
 only_in_ScP3 = merged[merged['_merge'] == 'right_only']
+
+# Where does difference come from? Between calculation of stocks_ScP3_edit_rail and stocks_ScP3_shares_rail, 33660 rows are dropped
+stocks_ScP2_target_filt_rail = stocks_ScP2_target[stocks_ScP2_target['Type'].str.startswith('rail_')]
+stocks_ScP2_target_filt_rail_comp = stocks_ScP3_shares_rail[stocks_ScP3_shares_rail['Type'].str.startswith('rail_')]
+
+# Melting (or dropping) causes diff: stocks_ScP3_edit_rail_melt: rows dropped where all values = 0 -> stop this behaviour
+
 
 
 
