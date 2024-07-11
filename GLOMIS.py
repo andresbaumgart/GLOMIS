@@ -10,7 +10,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # General 
 
-# Difference in rows in stocks_ScP2_target and stocks_ScP3_target
+## Difference in rows in stocks_forecast, stocks_ScP2_target and stocks_ScP3_target
 
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't become less
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
@@ -25,14 +25,20 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 # Scenarios
 
 ## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level
-## Sc2: Create another decent stock level scenario with different threshold (100 vs. 150 t/cap) to account for range?
+## Sc2: Create two variants of decent stock level scenarios with different threshold (100 vs. 150 t/cap, currently 125 t/cap) to account for range?
+
 ## Sc3: Stock-driven approach: Identify countries whose stock level to converge to based on absolute t/cap or share of rail in total infratructure
-## Sc3: When implementing, also reduces parking space and fuel stations required because less cars and traffic
 ## Sc3: Have one additional scenario where demolition occurs and one where it doesn't? (e.g., premature removal of road stocks due to modal shift)
 ## Sc3: Implement curve after which countries whose road stocks stagnate begin to stagnate
 ## Sc3: Target country selection currently based on pkm (Wiki); should be pkm + tkm?
-## Sc4/5: Currently, prospective stocks in 2050 are set (if 0, this means an active demolition: add delay?)
+## Sc3: Population growth considered in model, or only implicitly? Perhaps calculate Sc3 on basis of total rail length per capita?
+## Sc3: Replace World Bank / UN population forecast with SSP forecast
+
+## Sc4: Currently, prospective stocks in 2050 are set (0 = active demolition)
+## Sc4/5: Add delay to stagnation/demolition of fuel stations/parking surfaces?
 ## Sc5: Half t/cap by 2010 (reflecting 50% decrease in cars and parking lots required) – if this is less than 2025 t/cap, then set to 2025 value (lower limit)
+## Sc5: Perhaps couple parking stocks with car ownership rates (cars/cap) and population forecasts (if data available) 
+
 ## Sc6: Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Sc6: When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
 ## Sc6: Gradual increase of LT by 2030 (or coupled with new MI: only for cumulative expansion flows in asphalt)
@@ -138,6 +144,8 @@ invent_runways_stocks['Stocks_high'] = invent_runways_stocks['Area'] * invent_ru
 invent_runways_stocks = invent_runways_stocks.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Region_widths', 'Region_MI'])
 invent_runways_stocks['Area_low'] = invent_runways_stocks['Area'] # Dummy column
 invent_runways_stocks['Area_high'] = invent_runways_stocks['Area'] # Dummy column
+
+invent_runways_stocks = invent_runways_stocks[invent_runways_stocks['ISO3_CODE'].isin(invent_OSM_stocks['ISO3_CODE'])] # Remove countries not found in OSM data
 
 #%%%% Additional stocks
 
@@ -430,15 +438,7 @@ stocks_ScP3_iso = stocks_ScP3_iso[(stocks_ScP3_iso['Type_main'] == 'rail') &
                                   (stocks_ScP3_iso['2100'] < stocks_ScP3_iso['Share_target'])]['ISO3_CODE'].tolist()
 
 # Modify 2100 shares based on rail-based infrastructure future
-## Overwrite road shares of countries whose target year road shares are higher than best-practice shares (REMOVE: INSTEAD KEEP ROAD FORECAST AS IS OR MAKE 2100 VALUES SAME AS 2025)
 ## Overwrite rail shares of countries whose target year rail shares are lower than best-practice shares
-
-stocks_ScP3_shares_rr_road = stocks_ScP3_shares_rr[stocks_ScP3_shares_rr['Type_main'] == 'road']
-stocks_ScP3_shares_rr_road_mod = pd.merge(stocks_ScP3_shares_rr_road, stocks_ScP3_target_shares, on=['Type_main', 'Sensit', 'Variable'], how='left')
-condition = stocks_ScP3_shares_rr_road_mod['Variable'] == 'Stocks'
-condition &= stocks_ScP3_shares_rr_road_mod['2100'] > stocks_ScP3_shares_rr_road_mod['Share_target']
-stocks_ScP3_shares_rr_road_mod.loc[condition, '2100'] = stocks_ScP3_shares_rr_road_mod.loc[condition, 'Share_target']
-stocks_ScP3_shares_rr_road_mod.drop(columns=['Share_target'], inplace=True)
 
 stocks_ScP3_shares_rr_rail = stocks_ScP3_shares_rr[stocks_ScP3_shares_rr['Type_main'] == 'rail']
 stocks_ScP3_shares_rr_rail_mod = pd.merge(stocks_ScP3_shares_rr_rail, stocks_ScP3_target_shares, on=['Type_main', 'Sensit', 'Variable'], how='left')
@@ -451,33 +451,23 @@ stocks_ScP3_shares_rr_rail_mod.drop(columns=['Share_target'], inplace=True)
 
 stocks_ScP3_total = stocks_ScP3_total[['ISO3_CODE', 'Type_main', 'Sensit', 'Variable', '2100']]
 
-stocks_ScP3_total_road = pd.merge(stocks_ScP3_total, stocks_ScP3_shares_rr_road_mod, on=['ISO3_CODE', 'Sensit', 'Variable'], how='left')
-stocks_ScP3_total_road.rename(columns={'Type_main_y': 'Type_main'}, inplace=True)
-stocks_ScP3_total_road['2100'] = stocks_ScP3_total_road['2100_x'] * stocks_ScP3_total_road['2100_y']
-stocks_ScP3_total_road = stocks_ScP3_total_road[['ISO3_CODE', 'Type_main', 'Sensit', 'Variable', '2100']]
-
 stocks_ScP3_total_rail = pd.merge(stocks_ScP3_total, stocks_ScP3_shares_rr_rail_mod, on=['ISO3_CODE', 'Sensit', 'Variable'], how='left')
 stocks_ScP3_total_rail.rename(columns={'Type_main_y': 'Type_main'}, inplace=True)
 stocks_ScP3_total_rail['2100'] = stocks_ScP3_total_rail['2100_x'] * stocks_ScP3_total_rail['2100_y']
 stocks_ScP3_total_rail = stocks_ScP3_total_rail[['ISO3_CODE', 'Type_main', 'Sensit', 'Variable', '2100']]
-
-stocks_ScP3_total_road_disag = pd.merge(stocks_ScP3_total_road, stocks_ScP3_shares_road, on=['ISO3_CODE', 'Sensit', 'Variable'], how='left')
-stocks_ScP3_total_road_disag['2100'] = stocks_ScP3_total_road_disag['2100'] * stocks_ScP3_total_road_disag['2100_share']
-stocks_ScP3_total_road_disag = stocks_ScP3_total_road_disag.drop(['2100_share', 'Type_main'], axis=1)
 
 stocks_ScP3_total_rail_disag = pd.merge(stocks_ScP3_total_rail, stocks_ScP3_shares_rail, on=['ISO3_CODE', 'Sensit', 'Variable'], how='left')
 stocks_ScP3_total_rail_disag['2100'] = stocks_ScP3_total_rail_disag['2100'] * stocks_ScP3_total_rail_disag['2100_share']
 stocks_ScP3_total_rail_disag = stocks_ScP3_total_rail_disag.drop(['2100_share', 'Type_main'], axis=1)
 
 # Add code: Take stocks_ScP3_total_rail_disag and match with stocks_forecast_ScP3
-# For countries that are included in stocks_ScP3_iso, replace 2100 values with 2025 values from stocks_forecast_ScP3 
-# For countries that are not included, take stocks_forecast_ScP3 2100 values
-# If satisfying, remove code parts above dealing with roads (redundant)
+## For countries that are included in stocks_ScP3_iso, replace 2100 values with 2030 values from stocks_forecast_ScP3 (assumes that no further expansion beyond 2030 will occur)
+## For countries that are not included, take stocks_forecast_ScP3 2100 values
 
 def overwrite_value(row):
     iso_code = row['ISO3_CODE']
     if iso_code in stocks_ScP3_iso:
-        return row['2030']
+        return row['2030'] # Set year for which stock level will be set for 2100 (convergence to this level until 2100)
     else:
         return row['2100']
 
@@ -489,6 +479,44 @@ stocks_ScP3_total_road_disag.drop(columns=[str(year) for year in range(2022, 210
 
 stocks_ScP3_target = pd.concat([stocks_ScP3_total_road_disag, stocks_ScP3_total_rail_disag, stocks_ScP3_other], axis=0, ignore_index=True)
 stocks_ScP3_target.rename(columns={'2100': '2100_sc'}, inplace=True)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+merged = stocks_ScP2_target.merge(stocks_ScP3_target, on=['ISO3_CODE', 'Type', 'Sensit', 'Material', 'Variable'], how='outer', indicator=True)
+only_in_ScP2 = merged[merged['_merge'] == 'left_only']
+only_in_ScP3 = merged[merged['_merge'] == 'right_only']
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 #%%%%%% Calculation of convergence scenarios
 
