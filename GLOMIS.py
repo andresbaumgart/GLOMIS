@@ -10,9 +10,6 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # General 
 
-## Difference in rows in stocks_forecast/stocks_ScP2_target and stocks_ScP3_target
-### Currently, in conversion to stocks_ScP3_edit_rail_melt and stocks_ScP3_shares_rail, all cases are dropped where values are 0 for all years
-
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't become less
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
 
@@ -395,7 +392,8 @@ stocks_ScP3_type_sum_rail_melt = stocks_ScP3_type_sum_rail.melt(id_vars=['ISO3_C
 
 stocks_ScP3_shares_rail = pd.merge(stocks_ScP3_edit_rail_melt, stocks_ScP3_type_sum_rail_melt, on=['ISO3_CODE', 'Sensit', 'Variable', 'Year'], how='left')
 stocks_ScP3_shares_rail['Share'] = stocks_ScP3_shares_rail['Value'] / stocks_ScP3_shares_rail['Total_Value']
-stocks_ScP3_shares_rail = stocks_ScP3_shares_rail.pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Share', fill_value=0).reset_index()
+stocks_ScP3_shares_rail['Share'] = stocks_ScP3_shares_rail['Share'].fillna(0)
+stocks_ScP3_shares_rail = stocks_ScP3_shares_rail.pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Share').reset_index()
 stocks_ScP3_shares_rail.rename(columns={'2100': '2100_share'}, inplace=True)
 stocks_ScP3_shares_rail = stocks_ScP3_shares_rail[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100_share']]
 
@@ -469,48 +467,6 @@ stocks_ScP3_total_road_disag.drop(columns=[str(year) for year in range(2022, 210
 
 stocks_ScP3_target = pd.concat([stocks_ScP3_total_road_disag, stocks_ScP3_total_rail_disag, stocks_ScP3_other], axis=0, ignore_index=True)
 stocks_ScP3_target.rename(columns={'2100': '2100_sc'}, inplace=True)
-
-
-
-
-
-
-
-
-
-
-# 33660 diff: railway rows for countries that do not have railway
-merged = stocks_ScP2_target.merge(stocks_ScP3_target, on=['ISO3_CODE', 'Type', 'Sensit', 'Material', 'Variable'], how='outer', indicator=True)
-only_in_ScP2 = merged[merged['_merge'] == 'left_only']
-only_in_ScP3 = merged[merged['_merge'] == 'right_only']
-
-# Where does difference come from? Between calculation of stocks_ScP3_edit_rail and stocks_ScP3_shares_rail, 33660 rows are dropped
-stocks_ScP2_target_filt_rail = stocks_ScP2_target[stocks_ScP2_target['Type'].str.startswith('rail_')]
-stocks_ScP2_target_filt_rail_comp = stocks_ScP3_shares_rail[stocks_ScP3_shares_rail['Type'].str.startswith('rail_')]
-
-# Melting (or dropping) causes diff: stocks_ScP3_edit_rail_melt: rows dropped where all values = 0 -> stop this behaviour
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 #%%%%%% Calculation of convergence scenarios
 
