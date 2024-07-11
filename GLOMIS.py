@@ -28,6 +28,9 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Sc2: Create another decent stock level scenario with different threshold (100 vs. 150 t/cap) to account for range?
 ## Sc3: Stock-driven approach: Identify countries whose stock level to converge to based on absolute t/cap or share of rail in total infratructure
 ## Sc3: When implementing, also reduces parking space and fuel stations required because less cars and traffic
+## Sc3: Have one additional scenario where demolition occurs and one where it doesn't? (e.g., premature removal of road stocks due to modal shift)
+## Sc3: Implement curve after which countries whose road stocks stagnate begin to stagnate
+## Sc3: Target country selection currently based on pkm (Wiki); should be pkm + tkm?
 ## Sc4/5: Currently, prospective stocks in 2050 are set (if 0, this means an active demolition: add delay?)
 ## Sc5: Half t/cap by 2010 (reflecting 50% decrease in cars and parking lots required) – if this is less than 2025 t/cap, then set to 2025 value (lower limit)
 ## Sc6: Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
@@ -319,7 +322,7 @@ stocks_ScP2_calc_shares = stocks_ScP2_calc_shares
 
 stocks_ScP2_calc_2100 = stocks_ScP2_calc_total.copy()
 
-ScP2_stocks_threshold = 150 # Decent stock levels scenario threshold
+ScP2_stocks_threshold = 125 # Set decent stock level threshold (based on Virág et al. 2022)
 
 stocks_ScP2_calc_2100.loc[stocks_ScP2_calc_2100['Stocks_cap_total'] <= ScP2_stocks_threshold, 'Stocks_cap_total'] = ScP2_stocks_threshold # Setting Stocks_cap to treshold
 
@@ -356,13 +359,6 @@ stocks_ScP2_target = pd.concat([stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_lo
 
 #%%%%%% Rail-based infrastructure
 # Global shift towards a rail-dominated modal split
-
-# stocks_ScP3_target = stocks_forecast.copy()
-# stocks_ScP3_target['2100'] = stocks_ScP3_target['2100'] * 1.2 # ScP3: Convergence to rail-based infrastructure 
-# stocks_ScP3_target = stocks_ScP3_target[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2100']]
-# stocks_ScP3_target = stocks_ScP3_target.rename(columns={'2100': '2100_sc'})
-
-# ACTUAL CALCULATION 
 
 ## Calculate aggregated totals for road- and rail-based infrastructure stocks per country for 2024.
 
@@ -421,12 +417,20 @@ stocks_ScP3_shares_rr = stocks_ScP3_shares_rr.pivot_table(index=['ISO3_CODE', 'T
 # Research countries which high share of rail in modal split (e.g. Denmark, Sweden, Japan, Switzerland, etc.) 
 # Assuming that shares in total FU/Area/Stocks correspond to modal splits, define average best-pratice shares of road and rail in overall total FU in 2024
 
-stocks_ScP3_target_shares = stocks_ScP3_shares_rr[stocks_ScP3_shares_rr['ISO3_CODE'].isin(['CHE', 'FIN', 'DNK', 'SWE', 'JPN', 'DEU'])] # Select country as proxy for road to rail ratio target
+stocks_ScP3_target_shares = stocks_ScP3_shares_rr[stocks_ScP3_shares_rr['ISO3_CODE'].isin(['JPN', 'CHN', 'RUS', 'CHE', 'IND', 'AUT', 'NLD', 'SWE', 'FRA', 'SVK', 'CZE'])] # Select country as proxy for road to rail ratio target
 stocks_ScP3_target_shares.rename(columns={'2024': 'Share_target'}, inplace=True)
 stocks_ScP3_target_shares = stocks_ScP3_target_shares.groupby(['Type_main', 'Sensit', 'Variable'])['Share_target'].mean().reset_index()
 
+# Identify countries where rail-based infrastructure values are lower in 2100 reference scenario than in target shares
+
+stocks_ScP3_iso = stocks_ScP3_shares_rr.merge(stocks_ScP3_target_shares, on=['Type_main', 'Sensit', 'Variable'])
+stocks_ScP3_iso = stocks_ScP3_iso[(stocks_ScP3_iso['Type_main'] == 'rail') & 
+                                  (stocks_ScP3_iso['Variable'] == 'Stocks') & 
+                                  (stocks_ScP3_iso['Sensit'] == 'mean') & 
+                                  (stocks_ScP3_iso['2100'] < stocks_ScP3_iso['Share_target'])]['ISO3_CODE'].tolist()
+
 # Modify 2100 shares based on rail-based infrastructure future
-## Overwrite road shares of countries whose target year road shares are higher than best-practice shares
+## Overwrite road shares of countries whose target year road shares are higher than best-practice shares (REMOVE: INSTEAD KEEP ROAD FORECAST AS IS OR MAKE 2100 VALUES SAME AS 2025)
 ## Overwrite rail shares of countries whose target year rail shares are lower than best-practice shares
 
 stocks_ScP3_shares_rr_road = stocks_ScP3_shares_rr[stocks_ScP3_shares_rr['Type_main'] == 'road']
@@ -464,6 +468,24 @@ stocks_ScP3_total_road_disag = stocks_ScP3_total_road_disag.drop(['2100_share', 
 stocks_ScP3_total_rail_disag = pd.merge(stocks_ScP3_total_rail, stocks_ScP3_shares_rail, on=['ISO3_CODE', 'Sensit', 'Variable'], how='left')
 stocks_ScP3_total_rail_disag['2100'] = stocks_ScP3_total_rail_disag['2100'] * stocks_ScP3_total_rail_disag['2100_share']
 stocks_ScP3_total_rail_disag = stocks_ScP3_total_rail_disag.drop(['2100_share', 'Type_main'], axis=1)
+
+# Add code: Take stocks_ScP3_total_rail_disag and match with stocks_forecast_ScP3
+# For countries that are included in stocks_ScP3_iso, replace 2100 values with 2025 values from stocks_forecast_ScP3 
+# For countries that are not included, take stocks_forecast_ScP3 2100 values
+# If satisfying, remove code parts above dealing with roads (redundant)
+
+def overwrite_value(row):
+    iso_code = row['ISO3_CODE']
+    if iso_code in stocks_ScP3_iso:
+        return row['2030']
+    else:
+        return row['2100']
+
+stocks_ScP3_total_road_disag = stocks_forecast_ScP3.copy()
+stocks_ScP3_total_road_disag['2100'] = stocks_ScP3_total_road_disag.apply(overwrite_value, axis=1)
+stocks_ScP3_total_road_disag.drop(columns=[str(year) for year in range(2022, 2100)], inplace=True)
+
+# Create final scenario target
 
 stocks_ScP3_target = pd.concat([stocks_ScP3_total_road_disag, stocks_ScP3_total_rail_disag, stocks_ScP3_other], axis=0, ignore_index=True)
 stocks_ScP3_target.rename(columns={'2100': '2100_sc'}, inplace=True)
@@ -740,47 +762,18 @@ df_list = [stocks_forecast_aggr_dict[key] for key in stocks_forecast_aggr_dict]
 
 #%% Analysis
 
-#%%% Totals overview
-
-select_sensit = 'mean' # Select sensitivity: low, mean, high
-
-# Total stocks per scenario
-scenarios_overview_stocks = stocks_forecast_comb.copy()
-scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == select_sensit] 
-scenarios_overview_stocks = scenarios_overview_stocks.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
-scenarios_overview_stocks = scenarios_overview_stocks.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
-
-# Total flows per scenario
-scenarios_overview_flows = stocks_forecast_comb.copy()
-scenarios_overview_flows = scenarios_overview_flows[scenarios_overview_flows['Sensit'] == select_sensit] 
-scenarios_overview_flows = scenarios_overview_flows.groupby(['Scenario', 'Sensit', 'Year'])['Flows_total'].sum().reset_index()
-scenarios_overview_flows = scenarios_overview_flows.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_total').reset_index()
-
-# Total expansion flows per scenario
-scenarios_overview_flows_exp = stocks_forecast_comb.copy()
-scenarios_overview_flows_exp = scenarios_overview_flows_exp[scenarios_overview_flows_exp['Sensit'] == select_sensit] 
-scenarios_overview_flows_exp = scenarios_overview_flows_exp.groupby(['Scenario', 'Sensit', 'Year'])['Flows_exp'].sum().reset_index()
-scenarios_overview_flows_exp = scenarios_overview_flows_exp.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_exp').reset_index()
-
-# Total maintenance flows per scenario
-scenarios_overview_flows_maint = stocks_forecast_comb.copy()
-scenarios_overview_flows_maint = scenarios_overview_flows_maint[scenarios_overview_flows_maint['Sensit'] == select_sensit] 
-scenarios_overview_flows_maint = scenarios_overview_flows_maint.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
-scenarios_overview_flows_maint = scenarios_overview_flows_maint.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
-
-# Filter
-
-filt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_motorway']
-filt = filt[filt['ISO3_CODE'] == 'USA']
-filt = filt[filt['Material'] == 'aggregates']
-filt = filt[filt['Scenario'] == 'ScP1']
-filt = filt[filt['Sensit'] == 'mean']
-
+#%%% Data filter
 filt1 = aggr_stocks_forecast_ScP1[aggr_stocks_forecast_ScP1['Type_pub'] == 'Motorways']
 filt1 = filt1[filt1['ISO3_CODE'] == 'USA']
 filt1 = filt1[filt1['Material'] == 'aggregates']
 filt1 = filt1[filt1['Scenario'] == 'ScP1']
 filt1 = filt1[filt1['Sensit'] == 'mean']
+
+filt2 = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_motorway']
+filt2 = filt2[filt2['ISO3_CODE'] == 'USA']
+filt2 = filt2[filt2['Material'] == 'aggregates']
+filt2 = filt2[filt2['Scenario'] == 'ScP1']
+filt2 = filt2[filt2['Sensit'] == 'mean']
 
 #%%% Visualisation settings
 
@@ -992,7 +985,14 @@ ord_ssp = [ 'A',
 
 #%%% Material stocks
 
+select_sensit = 'mean' # Select sensitivity: low, mean, high
+
 #%%%% Total stocks (scenario comparison)
+
+scenarios_overview_stocks = stocks_forecast_comb.copy()
+scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == select_sensit] 
+scenarios_overview_stocks = scenarios_overview_stocks.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+scenarios_overview_stocks = scenarios_overview_stocks.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
 
 pivot_df = scenarios_overview_stocks.copy()
 pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
@@ -1011,10 +1011,71 @@ plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
 plt.grid(True)
 
 output_folder = 'output/figures/scenario_comp'
-plt.savefig(f'{output_folder}/global_mobility_stocks.svg', format='svg', bbox_inches='tight')
+plt.savefig(f'{output_folder}/global_mobility_stocks_total.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%% Total road-based stocks (scenario comparison)
+
+scenarios_overview_stocks_roads = stocks_forecast_comb.copy()
+scenarios_overview_stocks_roads = scenarios_overview_stocks_roads[scenarios_overview_stocks_roads['Sensit'] == select_sensit] 
+scenarios_overview_stocks_roads = scenarios_overview_stocks_roads[scenarios_overview_stocks_roads['Type'].str.startswith('road_') | scenarios_overview_stocks_roads['Type'].isin(['other_fuel_station', 'other_charging_station', 'other_guardrails', 'other_road_signs', 'other_road_markings'])]
+scenarios_overview_stocks_roads = scenarios_overview_stocks_roads.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+scenarios_overview_stocks_roads = scenarios_overview_stocks_roads.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+
+pivot_df = scenarios_overview_stocks_roads.copy()
+pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df['Year'] = pivot_df['Year'].astype(int)
+pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
+pivot_df['Stocks'] = pivot_df['Stocks'] / 1e9
+
+for scenario in pivot_df['Scenario'].unique():
+    scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
+    plt.plot(scenario_data['Year'], scenario_data['Stocks'], label=scenario)
+
+plt.xlabel('Year')
+plt.ylabel('Material stocks (Gt)')
+plt.title('Global road-based infrastructure stocks')
+plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.grid(True)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/global_mobility_stocks_road.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%% Total rail-based stocks (scenario comparison)
+
+scenarios_overview_stocks_rail = stocks_forecast_comb.copy()
+scenarios_overview_stocks_rail = scenarios_overview_stocks_rail[scenarios_overview_stocks_rail['Sensit'] == select_sensit] 
+scenarios_overview_stocks_rail = scenarios_overview_stocks_rail[scenarios_overview_stocks_rail['Type'].str.startswith('rail_')]
+scenarios_overview_stocks_rail = scenarios_overview_stocks_rail.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+scenarios_overview_stocks_rail = scenarios_overview_stocks_rail.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+
+pivot_df = scenarios_overview_stocks_rail.copy()
+pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df['Year'] = pivot_df['Year'].astype(int)
+pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
+pivot_df['Stocks'] = pivot_df['Stocks'] / 1e9
+
+for scenario in pivot_df['Scenario'].unique():
+    scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
+    plt.plot(scenario_data['Year'], scenario_data['Stocks'], label=scenario)
+
+plt.xlabel('Year')
+plt.ylabel('Material stocks (Gt)')
+plt.title('Global rail-based infrastructure stocks')
+plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.grid(True)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/global_mobility_stocks_rail.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%%% Total flows (scenario comparison)
+
+scenarios_overview_flows = stocks_forecast_comb.copy()
+scenarios_overview_flows = scenarios_overview_flows[scenarios_overview_flows['Sensit'] == select_sensit] 
+scenarios_overview_flows = scenarios_overview_flows.groupby(['Scenario', 'Sensit', 'Year'])['Flows_total'].sum().reset_index()
+scenarios_overview_flows = scenarios_overview_flows.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_total').reset_index()
 
 pivot_df = scenarios_overview_flows.copy()
 pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
@@ -1034,6 +1095,60 @@ plt.grid(True)
 
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/scenarios_overview_flows_total.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%% Expansion flows (scenario comparison)
+
+scenarios_overview_flows_exp = stocks_forecast_comb.copy()
+scenarios_overview_flows_exp = scenarios_overview_flows_exp[scenarios_overview_flows_exp['Sensit'] == select_sensit] 
+scenarios_overview_flows_exp = scenarios_overview_flows_exp.groupby(['Scenario', 'Sensit', 'Year'])['Flows_exp'].sum().reset_index()
+scenarios_overview_flows_exp = scenarios_overview_flows_exp.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_exp').reset_index()
+
+pivot_df = scenarios_overview_flows_exp.copy()
+pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df['Year'] = pivot_df['Year'].astype(int)
+pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
+pivot_df['Flows_total'] = pivot_df['Flows_total'] / 1e9
+
+for scenario in pivot_df['Scenario'].unique():
+    scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
+    plt.plot(scenario_data['Year'], scenario_data['Flows_total'], label=scenario)
+
+plt.xlabel('Year')
+plt.ylabel('Material flows (Gt/a)')
+plt.title('Global mobility infrastructure total flows')
+plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.grid(True)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/scenarios_overview_flows_exp.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%% Maintenance/replacement flows (scenario comparison)
+
+scenarios_overview_flows_maint = stocks_forecast_comb.copy()
+scenarios_overview_flows_maint = scenarios_overview_flows_maint[scenarios_overview_flows_maint['Sensit'] == select_sensit] 
+scenarios_overview_flows_maint = scenarios_overview_flows_maint.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
+scenarios_overview_flows_maint = scenarios_overview_flows_maint.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
+
+pivot_df = scenarios_overview_flows_maint.copy()
+pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df['Year'] = pivot_df['Year'].astype(int)
+pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
+pivot_df['Flows_total'] = pivot_df['Flows_total'] / 1e9
+
+for scenario in pivot_df['Scenario'].unique():
+    scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
+    plt.plot(scenario_data['Year'], scenario_data['Flows_total'], label=scenario)
+
+plt.xlabel('Year')
+plt.ylabel('Material flows (Gt/a)')
+plt.title('Global mobility infrastructure maintenance/replacement flows')
+plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.grid(True)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/scenarios_overview_flows_maint.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%%% Stocks by material
@@ -1203,47 +1318,52 @@ for i in range(1, 7):
         
 #%%%% Stocks by geographical region
 
-def aggr_stocks_global_ssp(df):
-    global_ssp_stocks = df[df['Year'] != '2023']
-    global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
-    global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
-    global_ssp_stocks = global_ssp_stocks[['Year', 'Stocks', 'region_code']]
-    global_ssp_stocks = global_ssp_stocks.groupby(['Year', 'region_code'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='region_code', aggfunc='sum', fill_value=0)
-    global_ssp_stocks = global_ssp_stocks.reindex(columns=ord_sspc) / 1e9  # Convert to Gt
-    return global_ssp_stocks
+# def aggr_stocks_global_ssp(df):
+#     global_ssp_stocks = df[df['Year'] != '2023']
+#     global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
+#     global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
+#     global_ssp_stocks = global_ssp_stocks[['Year', 'Stocks', 'region_code']]
+#     global_ssp_stocks = global_ssp_stocks.groupby(['Year', 'region_code'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='region_code', aggfunc='sum', fill_value=0)
+#     global_ssp_stocks = global_ssp_stocks.reindex(columns=ord_ssp) / 1e9  # Convert to Gt
+#     return global_ssp_stocks
 
-def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp'):
-    years = global_ssp_stocks.index
-    ssp = global_ssp_stocks.columns
-    by_ssp = global_ssp_stocks.T.values
+# def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp'):
+#     years = global_ssp_stocks.index
+#     ssp = global_ssp_stocks.columns
+#     by_ssp = global_ssp_stocks.T.values
 
-    col_ssp_list = [col_ssp[region_code] for region_code in ssp]
+#     col_ssp_list = [col_ssp[region_code] for region_code in ssp]
 
-    plt.figure(figsize=(12, 8))
-    plt.stackplot(years, by_ssp, labels=ssp, colors=col_ssp_list, alpha=0.8)
+#     plt.figure(figsize=(12, 8))
+#     plt.stackplot(years, by_ssp, labels=ssp, colors=col_ssp_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14)
-    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
-    plt.yticks(fontsize=12)
-    plt.grid(True)
-    plt.ylim(0, 800)
+#     plt.title('Global mobility infrastructure', fontsize=14)
+#     plt.suptitle(df_name, fontsize=12, y=0.93)
+#     plt.xlabel('Year', fontsize=14)
+#     plt.ylabel('Material stocks (Gt)', fontsize=14)
+#     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+#     plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+#     plt.yticks(fontsize=12)
+#     plt.grid(True)
+#     plt.ylim(0, 800)
 
-    filename = os.path.join(output_folder, f"{df_name}_inc.svg")
-    plt.savefig(filename, format='svg', bbox_inches='tight')
-    plt.close()
+#     filename = os.path.join(output_folder, f"{df_name}_inc.svg")
+#     plt.savefig(filename, format='svg', bbox_inches='tight')
+#     plt.close()
 
-for i in range(1, 7):
-    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+# for i in range(1, 7):
+#     stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
     
-    if stocks_forecast_p is not None:
-        global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
-        plot_stocks_global_ssp(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
+#     if stocks_forecast_p is not None:
+#         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
+#         plot_stocks_global_ssp(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
                       
               
 #%% Clean-up
 # Delete redundant intermediate variables
-# del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, i, parameter_value, scenario_col, input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_trans, invent_OSM_trans, invent_OSM_stocks, invent_runways_stocks, invent_other_trans, input_runways_codes, input_runways_surface, input_widths, input_widths_low, input_widths_high, input_MI, input_MI_mean, input_MI_low, input_MI_high, invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs, typ_other_gr, typ_other_rm, typ_other_rs, iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value, input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop, stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_pop_2100, cols_to_nan, mat_no, key, input_LT, input_LT_ext, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order, column, columns, columns_to_update, df_after_2025, df_before_2025, df, df_list, df_name, filt, global_inc_stocks_p, global_mat_stocks_p, global_typ_stocks_p, input_energy_mod, input_lt_to_use_after, input_lt_to_use_before, scenario_data, select_sensit, stocks_forecast_calc, stocks_forecast_p, wc_LT_hc_to_use_after, wc_LT_hc_to_use_before, wc_LT_lc_to_use_after, wc_LT_lc_to_use_before, specific_materials, ScP2_stocks_threshold, scenario, result_after_2025, result_before_2025, pivot_df, param_value
+del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, i, parameter_value, scenario_col, input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_trans, invent_OSM_trans, invent_OSM_stocks, invent_runways_stocks, invent_other_trans, input_runways_codes, input_runways_surface, input_widths, input_widths_low, input_widths_high, input_MI, input_MI_mean, input_MI_low, input_MI_high, invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs, typ_other_gr, typ_other_rm, typ_other_rs, iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value, input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop, stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_pop_2100, cols_to_nan, mat_no, key, input_LT, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order, column, columns, columns_to_update, df_after_2025, df_before_2025, df, df_list, df_name, filt, global_inc_stocks_p, global_mat_stocks_p, global_typ_stocks_p, input_energy_mod, input_lt_to_use_after, input_lt_to_use_before, scenario_data, select_sensit, stocks_forecast_calc, stocks_forecast_p, wc_LT_hc_to_use_after, wc_LT_hc_to_use_before, wc_LT_lc_to_use_after, wc_LT_lc_to_use_before, specific_materials, ScP2_stocks_threshold, scenario, result_after_2025, result_before_2025, pivot_df, param_value, condition, stocks_ScP3_edit, stocks_ScP3_edit_rail, stocks_ScP3_edit_road, stocks_ScP3_edit_rail_melt, stocks_ScP3_edit_road_melt, stocks_ScP3_other, stocks_ScP3_shares_rail, stocks_ScP3_shares_road, stocks_ScP3_shares_rr, stocks_ScP3_shares_rr_rail, stocks_ScP3_shares_rr_road, stocks_ScP3_shares_rr_rail_mod, stocks_ScP3_shares_rr_road_mod, stocks_ScP3_target_shares, stocks_ScP3_total, stocks_ScP3_total_melt, stocks_ScP3_total_rail, stocks_ScP3_total_rail, stocks_ScP3_total_rail_disag, stocks_ScP3_total_road, stocks_ScP3_total_road_disag, stocks_ScP3_type_sum, stocks_ScP3_type_sum_melt, stocks_ScP3_type_sum_rail, stocks_ScP3_type_sum_rail_melt, stocks_ScP3_type_sum_road, stocks_ScP3_type_sum_road_melt 
+del filt1, filt2
+
+
+
+
