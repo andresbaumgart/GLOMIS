@@ -15,7 +15,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## Why did the does the ratio of roads to rail change over time in the background scenario when totals are forecasted? Ratios would remain the same because all stocks are coupled with transport energy? Check stocks_forecast calculation
 
-## Expansion: Currently, flows are the same every year because of linear interpolation without delay curve: add delay
+## Expansion flows: Currently, flows are the same every year because of linear interpolation without delay curve: add delay
 
 ## Age-cohort model: Add age-cohort model with survival functions from MISO2
 ## Age-cohort model: Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
@@ -32,7 +32,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Sc3: Population growth considered in model, or only implicitly? Perhaps calculate Sc3 on basis of total rail length per capita?
 ## Sc3: Replace World Bank / UN population forecast with SSP forecast
 
-## Sc4: Currently, prospective stocks in 2050 are set (0 = active demolition)
+## Sc4: Currently, prospective stocks in 2050 are set (If set to zero, we would have active demolition) - check
 ## Sc4/5: Add delay to stagnation/demolition of fuel stations/parking surfaces?
 ## Sc5: Half t/cap by 2010 (reflecting 50% decrease in cars and parking lots required) – if this is less than 2025 t/cap, then set to 2025 value (lower limit)
 ## Sc5: Perhaps couple parking stocks with car ownership rates (cars/cap) and population forecasts (if data available) 
@@ -1094,7 +1094,7 @@ for scenario in pivot_df['Scenario'].unique():
 
 plt.xlabel('Year')
 plt.ylabel('Material flows (Gt/a)')
-plt.title('Global mobility infrastructure total flows')
+plt.title('Global mobility infrastructure expansion flows')
 plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
 plt.grid(True)
 
