@@ -15,8 +15,8 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## Why did the does the ratio of roads to rail change over time in the background scenario when totals are forecasted? Ratios would remain the same because all stocks are coupled with transport energy? Check stocks_forecast calculation
 
-## Add guardrail and road sign calculation (MIs exist)
 ## Expansion: Currently, flows are the same every year because of linear interpolation without delay curve: add delay
+
 ## Age-cohort model: Add age-cohort model with survival functions from MISO2
 ## Age-cohort model: Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
 
