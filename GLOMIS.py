@@ -10,15 +10,12 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # General 
 
-## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't become less
+## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't decrease
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
 
 ## Why did the does the ratio of roads to rail change over time in the background scenario when totals are forecasted? Ratios would remain the same because all stocks are coupled with transport energy? Check stocks_forecast calculation
 
 ## Expansion flows: Currently, flows are the same every year because of linear interpolation without delay curve: add delay
-
-## Age-cohort model: Add age-cohort model with survival functions from MISO2
-## Age-cohort model: Lola Rousseau uses leaching model as well because no age cohort data available for existing stock
 
 # Scenarios
 
@@ -89,8 +86,24 @@ corresp_regions = pd.read_excel(os.path.join(main_path, 'input/corresp.xlsx'), s
 input_runways_codes = pd.read_csv(os.path.join(main_path, 'input/GLOMIS_runways/input/airport-codes.csv'), sep=';', usecols=['ident', 'iso_country']).rename(columns={'ident':'airport_ident'}).rename(columns={'iso_country':'ISO2'}).merge(corresp_regions[['ISO2', 'ISO3_CODE']], on=['ISO2'], how='inner').drop(columns=['ISO2'])
 input_runways_surface = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/data/runways.xlsx'), sheet_name='pavement_types')
 
-input_pop = pd.read_excel(os.path.join(main_path, 'input/additional/WPP2022_GEN_F01_DEMOGRAPHIC_INDICATORS_COMPACT_REV1.xlsx'), sheet_name='pop') # UN population forecasts 
-input_pop['POP'] = input_pop['POP'] * 1000
+input_pop_imp = pd.read_excel(os.path.join(main_path, 'input/additional/ssp_snapshot_1720708483.xlsx'), sheet_name='data') # SSP2 population forecast
+input_pop_imp = input_pop_imp.drop(columns = ['Model', 'Scenario', 'Region', 'Variable', 'Unit'])
+
+input_pop_imp = pd.melt(input_pop_imp, id_vars=['ISO3_CODE'], var_name='Year', value_name='Population')
+input_pop_imp['Year'] = input_pop_imp['Year'].astype(int)
+
+full_years = np.arange(input_pop_imp['Year'].min(), input_pop_imp['Year'].max() + 1)
+
+input_pop = pd.DataFrame()
+
+for code in input_pop_imp['ISO3_CODE'].unique():
+    country_data = input_pop_imp[input_pop_imp['ISO3_CODE'] == code]
+    country_data = country_data.set_index('Year').reindex(full_years).interpolate(method='linear').reset_index()
+    country_data['ISO3_CODE'] = code
+    input_pop = pd.concat([input_pop, country_data])
+
+input_pop = input_pop.rename(columns={'index': 'Year', 'Population': 'POP'})
+input_pop['POP'] = input_pop['POP'] * 1000000
 input_pop = input_pop[input_pop['Year'] >= 2023]
 
 input_energy = pd.read_excel(os.path.join(main_path, 'input/additional/NGFS/transport_energy_interpolated_extrapolated.xlsx'), sheet_name='data') # Downscaled IEA transport energy data
@@ -123,9 +136,9 @@ invent_OSM_stocks = invent_OSM_stocks.drop(columns = ['MI', 'MI_low', 'MI_high',
 
 invent_runways_trans = pd.merge(input_invent_runways, input_runways_codes, on=['airport_ident'], how='inner')
 invent_runways_trans = pd.merge(invent_runways_trans, input_runways_surface, on=['surface'], how='inner')
-invent_runways_trans['surface_type'] = invent_runways_trans['surface_type'].str.replace('Asphalt', 'other_runways_asphalt')
-invent_runways_trans['surface_type'] = invent_runways_trans['surface_type'].str.replace('Concrete', 'other_runways_concrete')
-invent_runways_trans['surface_type'] = invent_runways_trans['surface_type'].str.replace('Unpaved', 'other_runways_unpaved')
+invent_runways_trans['surface_type'] = invent_runways_trans['surface_type'].replace({'Asphalt': 'other_runways_asphalt', 
+                                                                                      'Concrete': 'other_runways_concrete', 
+                                                                                      'Unpaved': 'other_runways_unpaved'})
 invent_runways_trans = invent_runways_trans.rename(columns={'surface_type': 'Type'})
 
 invent_runways_trans['FU'] = invent_runways_trans['length_ft'] * 0.3048 # Convert to feet
@@ -926,40 +939,40 @@ ord_typ_aggr = [
     
 # Income level regions (World Bank)
 col_inc = {
-            'HI':               '#4369AF',
-            'UMI':              '#368D57',
-            'LMI':              '#B6A922',
-            'LI':               '#8A4642'}
+            'HI':       '#4369AF',
+            'UMI':      '#368D57',
+            'LMI':      '#B6A922',
+            'LI':       '#8A4642'}
 
 ord_inc = ['HI', 'UMI', 'LMI', 'LI']
 
 # Geographical regions (SSP)
 col_ssp = {
-            'A':                '#FFDA1F',
-            'B':                '#B23C34',
-            'C':                '#5F4E5A',
-            'D':                '#344BB2',
-            'E':                '#1FFF69',
-            'F':                '#6AB234',
-            'G':                '#5F5C4E',
-            'H':                '#1F44FF',
-            'I':                '#34A9B2',
-            'J':                '#4E5F53',
-            'K':                '#FF1FB4',
-            'L':                '#7B34B2'}
+            'R12_NAM':  '#000000',
+            'R12_WEU':  '#737373',
+            'R12_LAM':  '#664DE0',
+            'R12_CHN':  '#652790',
+            'R12_AFR':  '#9B319B',
+            'R12_SAS':  '#C24C60',
+            'R12_PAS':  '#E67754',
+            'R12_MEA':  '#FFC966',
+            'R12_FSU':  '#DFE859',
+            'R12_EEU':  '#91C954',
+            'R12_PAO':  '#5BC27C',
+            'R12_RCPA': '#62AEBC'}
 
-ord_ssp = [ 'A', 
-            'B', 
-            'C', 
-            'D', 
-            'E', 
-            'F', 
-            'G', 
-            'H', 
-            'I', 
-            'J', 
-            'K', 
-            'L']
+ord_ssp = [ 'R12_NAM', 
+            'R12_WEU',
+            'R12_LAM', 
+            'R12_CHN', 
+            'R12_AFR', 
+            'R12_SAS', 
+            'R12_PAS', 
+            'R12_MEA', 
+            'R12_FSU', 
+            'R12_EEU', 
+            'R12_PAO', 
+            'R12_RCPA']
 
 #%%% Material stocks
 
@@ -1296,52 +1309,84 @@ for i in range(1, 7):
         
 #%%%% Stocks by geographical region
 
-# def aggr_stocks_global_ssp(df):
-#     global_ssp_stocks = df[df['Year'] != '2023']
-#     global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
-#     global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
-#     global_ssp_stocks = global_ssp_stocks[['Year', 'Stocks', 'region_code']]
-#     global_ssp_stocks = global_ssp_stocks.groupby(['Year', 'region_code'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='region_code', aggfunc='sum', fill_value=0)
-#     global_ssp_stocks = global_ssp_stocks.reindex(columns=ord_ssp) / 1e9  # Convert to Gt
-#     return global_ssp_stocks
+def aggr_stocks_global_ssp(df):
+    global_ssp_stocks = df[df['Year'] != '2023']
+    global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
+    global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
+    global_ssp_stocks = global_ssp_stocks[['Year', 'Stocks', 'SSP_R12']]
+    global_ssp_stocks = global_ssp_stocks.groupby(['Year', 'SSP_R12'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='SSP_R12', aggfunc='sum', fill_value=0)
+    global_ssp_stocks = global_ssp_stocks.reindex(columns=ord_ssp) / 1e9  # Convert to Gt
+    return global_ssp_stocks
 
-# def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp'):
-#     years = global_ssp_stocks.index
-#     ssp = global_ssp_stocks.columns
-#     by_ssp = global_ssp_stocks.T.values
+def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp'):
+    years = global_ssp_stocks.index
+    ssp = global_ssp_stocks.columns
+    by_ssp = global_ssp_stocks.T.values
 
-#     col_ssp_list = [col_ssp[region_code] for region_code in ssp]
+    col_ssp_list = [col_ssp[SSP_R12] for SSP_R12 in ssp]
 
-#     plt.figure(figsize=(12, 8))
-#     plt.stackplot(years, by_ssp, labels=ssp, colors=col_ssp_list, alpha=0.8)
+    plt.figure(figsize=(12, 8))
+    plt.stackplot(years, by_ssp, labels=ssp, colors=col_ssp_list, alpha=0.8)
 
-#     plt.title('Global mobility infrastructure', fontsize=14)
-#     plt.suptitle(df_name, fontsize=12, y=0.93)
-#     plt.xlabel('Year', fontsize=14)
-#     plt.ylabel('Material stocks (Gt)', fontsize=14)
-#     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-#     plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
-#     plt.yticks(fontsize=12)
-#     plt.grid(True)
-#     plt.ylim(0, 800)
+    plt.title('Global mobility infrastructure', fontsize=14)
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Material stocks (Gt)', fontsize=14)
+    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.yticks(fontsize=12)
+    plt.grid(True)
+    plt.ylim(0, 800)
 
-#     filename = os.path.join(output_folder, f"{df_name}_inc.svg")
-#     plt.savefig(filename, format='svg', bbox_inches='tight')
-#     plt.close()
+    filename = os.path.join(output_folder, f"{df_name}_inc.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
 
-# for i in range(1, 7):
-#     stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
     
-#     if stocks_forecast_p is not None:
-#         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
-#         plot_stocks_global_ssp(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
-                      
-              
+    if stocks_forecast_p is not None:
+        global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
+        plot_stocks_global_ssp(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
+          
+# Line chart
+
+def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line'):
+    years = global_ssp_stocks.index
+    ssp = global_ssp_stocks.columns
+    by_ssp = global_ssp_stocks.T.values
+
+    col_ssp_list = [col_ssp[SSP_R12] for SSP_R12 in ssp]
+
+    plt.figure(figsize=(12, 8))
+    
+    for i, ssp_region in enumerate(ssp):
+        plt.plot(years, by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
+        plt.scatter(years, by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
+
+    plt.title('Global mobility infrastructure', fontsize=14)
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Material stocks (Gt)', fontsize=14)
+    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.yticks(fontsize=12)
+    plt.grid(True)
+    plt.ylim(0, 200)
+
+    filename = os.path.join(output_folder, f"{df_name}_inc_line.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+    
+    if stocks_forecast_p is not None:
+        global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
+        plot_stocks_global_ssp_line(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
+             
+                
 #%% Clean-up
 # Delete redundant intermediate variables
-del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, i, parameter_value, scenario_col, input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_trans, invent_OSM_trans, invent_OSM_stocks, invent_runways_stocks, invent_other_trans, input_runways_codes, input_runways_surface, input_widths, input_widths_low, input_widths_high, input_MI, input_MI_mean, input_MI_low, input_MI_high, invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs, typ_other_gr, typ_other_rm, typ_other_rs, iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value, input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop, stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_pop_2100, cols_to_nan, mat_no, key, input_LT, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order, column, columns, columns_to_update, df_after_2025, df_before_2025, df, df_list, df_name, filt, global_inc_stocks_p, global_mat_stocks_p, global_typ_stocks_p, input_energy_mod, input_lt_to_use_after, input_lt_to_use_before, scenario_data, select_sensit, stocks_forecast_calc, stocks_forecast_p, wc_LT_hc_to_use_after, wc_LT_hc_to_use_before, wc_LT_lc_to_use_after, wc_LT_lc_to_use_before, specific_materials, ScP2_stocks_threshold, scenario, result_after_2025, result_before_2025, pivot_df, param_value, condition, stocks_ScP3_edit, stocks_ScP3_edit_rail, stocks_ScP3_edit_road, stocks_ScP3_edit_rail_melt, stocks_ScP3_edit_road_melt, stocks_ScP3_other, stocks_ScP3_shares_rail, stocks_ScP3_shares_road, stocks_ScP3_shares_rr, stocks_ScP3_shares_rr_rail, stocks_ScP3_shares_rr_road, stocks_ScP3_shares_rr_rail_mod, stocks_ScP3_shares_rr_road_mod, stocks_ScP3_target_shares, stocks_ScP3_total, stocks_ScP3_total_melt, stocks_ScP3_total_rail, stocks_ScP3_total_rail, stocks_ScP3_total_rail_disag, stocks_ScP3_total_road, stocks_ScP3_total_road_disag, stocks_ScP3_type_sum, stocks_ScP3_type_sum_melt, stocks_ScP3_type_sum_rail, stocks_ScP3_type_sum_rail_melt, stocks_ScP3_type_sum_road, stocks_ScP3_type_sum_road_melt 
-del filt1, filt2
-
-
-
-
+# del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, i, parameter_value, scenario_col, input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_trans, invent_OSM_trans, invent_OSM_stocks, invent_runways_stocks, invent_other_trans, input_runways_codes, input_runways_surface, input_widths, input_widths_low, input_widths_high, input_MI, input_MI_mean, input_MI_low, input_MI_high, invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs, typ_other_gr, typ_other_rm, typ_other_rs, iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value, input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop, stocks_ScP2_calc, stocks_ScP2_calc_2100, stocks_ScP2_calc_2100_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_pop_2100, cols_to_nan, mat_no, key, input_LT, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order, column, columns, columns_to_update, df_after_2025, df_before_2025, df, df_list, df_name, filt, global_inc_stocks_p, global_mat_stocks_p, global_typ_stocks_p, input_energy_mod, input_lt_to_use_after, input_lt_to_use_before, scenario_data, select_sensit, stocks_forecast_calc, stocks_forecast_p, wc_LT_hc_to_use_after, wc_LT_hc_to_use_before, wc_LT_lc_to_use_after, wc_LT_lc_to_use_before, specific_materials, ScP2_stocks_threshold, scenario, result_after_2025, result_before_2025, pivot_df, param_value, condition, stocks_ScP3_edit, stocks_ScP3_edit_rail, stocks_ScP3_edit_road, stocks_ScP3_edit_rail_melt, stocks_ScP3_edit_road_melt, stocks_ScP3_other, stocks_ScP3_shares_rail, stocks_ScP3_shares_road, stocks_ScP3_shares_rr, stocks_ScP3_shares_rr_rail, stocks_ScP3_shares_rr_road, stocks_ScP3_shares_rr_rail_mod, stocks_ScP3_shares_rr_road_mod, stocks_ScP3_target_shares, stocks_ScP3_total, stocks_ScP3_total_melt, stocks_ScP3_total_rail, stocks_ScP3_total_rail, stocks_ScP3_total_rail_disag, stocks_ScP3_total_road, stocks_ScP3_total_road_disag, stocks_ScP3_type_sum, stocks_ScP3_type_sum_melt, stocks_ScP3_type_sum_rail, stocks_ScP3_type_sum_rail_melt, stocks_ScP3_type_sum_road, stocks_ScP3_type_sum_road_melt, full_years, input_pop_imp 
+# del filt1, filt2
