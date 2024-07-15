@@ -10,6 +10,8 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 # General 
 
+## Why is uncertainty in stocks decreasing over time for ScP2 but not for ScP1 and ScP3? >> low and high not correctly calculatedi n decent stock scenario
+
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't decrease
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
 
@@ -121,14 +123,14 @@ invent_OSM_trans = pd.merge(invent_OSM_trans, corresp_regions[['ISO3_CODE', 'Reg
 invent_OSM_trans = invent_OSM_trans.groupby(['ISO3_CODE', 'Type', 'Region_widths', 'Region_MI', 'FU']).sum().reset_index()
 
 invent_OSM_trans = pd.merge(invent_OSM_trans, input_widths, on=['Region_widths', 'Type'], how='inner')
-invent_OSM_trans['Area'] = invent_OSM_trans['FU'] * invent_OSM_trans['Width'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
-invent_OSM_trans['Area_low'] = invent_OSM_trans['FU'] * invent_OSM_trans['Width_low'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
+invent_OSM_trans['Area'] =      invent_OSM_trans['FU'] * invent_OSM_trans['Width'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
+invent_OSM_trans['Area_low'] =  invent_OSM_trans['FU'] * invent_OSM_trans['Width_low'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
 invent_OSM_trans['Area_high'] = invent_OSM_trans['FU'] * invent_OSM_trans['Width_high'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
 
 invent_OSM_stocks = pd.merge(invent_OSM_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_OSM_stocks['Stocks'] = invent_OSM_stocks['Area'] * invent_OSM_stocks['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
-invent_OSM_stocks['Stocks_low'] = invent_OSM_stocks['Area_low'] * invent_OSM_stocks['MI_low'] # Low-estimate stocks
-invent_OSM_stocks['Stocks_high'] = invent_OSM_stocks['Area_high'] * invent_OSM_stocks['MI_high'] # High-estimate stocks
+invent_OSM_stocks['Stocks'] =       invent_OSM_stocks['Area'] * invent_OSM_stocks['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
+invent_OSM_stocks['Stocks_low'] =   invent_OSM_stocks['Area_low'] * invent_OSM_stocks['MI_low'] # Low-estimate stocks
+invent_OSM_stocks['Stocks_high'] =  invent_OSM_stocks['Area_high'] * invent_OSM_stocks['MI_high'] # High-estimate stocks
 invent_OSM_stocks = invent_OSM_stocks.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Width_low', 'Width_high', 'Region_widths', 'Region_MI'])
 
 #%%%% OA runways
@@ -140,20 +142,20 @@ invent_runways_trans['surface_type'] = invent_runways_trans['surface_type'].repl
                                                                                       'Unpaved': 'other_runways_unpaved'})
 invent_runways_trans = invent_runways_trans.rename(columns={'surface_type': 'Type'})
 
-invent_runways_trans['FU'] = invent_runways_trans['length_ft'] * 0.3048 # Convert to feet
+invent_runways_trans['FU'] =    invent_runways_trans['length_ft'] * 0.3048 # Convert to feet
 invent_runways_trans['Width'] = invent_runways_trans['width_ft'] * 0.3048 # Convert to feet 
 invent_runways_trans = invent_runways_trans[['ISO3_CODE', 'Type', 'FU', 'Width']]
-invent_runways_trans['Area'] = invent_runways_trans['FU'] * invent_runways_trans['Width'] # Calculate area per airport
+invent_runways_trans['Area'] =  invent_runways_trans['FU'] * invent_runways_trans['Width'] # Calculate area per airport
 invent_runways_trans = invent_runways_trans.groupby(['ISO3_CODE', 'Type']).sum().reset_index()
 
 invent_runways_trans = pd.merge(invent_runways_trans, corresp_regions[['ISO3_CODE', 'Region_widths', 'Region_MI']], on=['ISO3_CODE'], how='inner')
 invent_runways_stocks = pd.merge(invent_runways_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_runways_stocks['Stocks'] = invent_runways_stocks['Area'] * invent_runways_stocks['MI'] # Calculate material stocks; stocks unit = kg
-invent_runways_stocks['Stocks_low'] = invent_runways_stocks['Area'] * invent_runways_stocks['MI_low'] # Low-estimate stocks
-invent_runways_stocks['Stocks_high'] = invent_runways_stocks['Area'] * invent_runways_stocks['MI_high'] # High-estimate stocks
+invent_runways_stocks['Stocks'] =       invent_runways_stocks['Area'] * invent_runways_stocks['MI'] # Calculate material stocks; stocks unit = kg
+invent_runways_stocks['Stocks_low'] =   invent_runways_stocks['Area'] * invent_runways_stocks['MI_low'] # Low-estimate stocks
+invent_runways_stocks['Stocks_high'] =  invent_runways_stocks['Area'] * invent_runways_stocks['MI_high'] # High-estimate stocks
 invent_runways_stocks = invent_runways_stocks.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Region_widths', 'Region_MI'])
-invent_runways_stocks['Area_low'] = invent_runways_stocks['Area'] # Dummy column
-invent_runways_stocks['Area_high'] = invent_runways_stocks['Area'] # Dummy column
+invent_runways_stocks['Area_low'] =     invent_runways_stocks['Area'] # Dummy column
+invent_runways_stocks['Area_high'] =    invent_runways_stocks['Area'] # Dummy column
 
 invent_runways_stocks = invent_runways_stocks[invent_runways_stocks['ISO3_CODE'].isin(invent_OSM_stocks['ISO3_CODE'])] # Remove countries not found in OSM data
 
@@ -220,8 +222,8 @@ invent_other_trans['Area'] =      0
 invent_other_trans['Area_low'] =  0
 invent_other_trans['Area_high'] = 0
 invent_other_trans = pd.merge(invent_other_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_other_trans['Stocks'] = invent_other_trans['FU'] * invent_other_trans['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
-invent_other_trans['Stocks_low'] = invent_other_trans['FU'] * invent_other_trans['MI_low'] # Low-estimate stocks
+invent_other_trans['Stocks'] =      invent_other_trans['FU'] * invent_other_trans['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
+invent_other_trans['Stocks_low'] =  invent_other_trans['FU'] * invent_other_trans['MI_low'] # Low-estimate stocks
 invent_other_trans['Stocks_high'] = invent_other_trans['FU'] * invent_other_trans['MI_high'] # High-estimate stocks
 invent_other_trans = invent_other_trans.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Width_low', 'Width_high', 'Region_widths', 'Region_MI'])
 
@@ -306,13 +308,13 @@ for column in columns:
     stocks_ScP2_calc[f'{column}_cap'] = stocks_ScP2_calc[column] / stocks_ScP2_calc['POP']
 
 stocks_ScP2_calc_total = stocks_ScP2_calc.groupby(['ISO3_CODE', 'Year', 'POP']).agg(
-    FU_cap_total=('FU_cap', 'sum'),
-    Area_cap_total=('Area_cap', 'sum'),
-    Area_low_cap_total=('Area_low_cap', 'sum'),
-    Area_high_cap_total=('Area_high_cap', 'sum'),
-    Stocks_cap_total=('Stocks_cap', 'sum'),
-    Stocks_low_cap_total=('Stocks_low_cap', 'sum'),
-    Stocks_high_cap_total=('Stocks_high_cap', 'sum')).reset_index()
+    FU_cap_total=           ('FU_cap',          'sum'),
+    Area_cap_total=         ('Area_cap',        'sum'),
+    Area_low_cap_total=     ('Area_low_cap',    'sum'),
+    Area_high_cap_total=    ('Area_high_cap',   'sum'),
+    Stocks_cap_total=       ('Stocks_cap',      'sum'),
+    Stocks_low_cap_total=   ('Stocks_low_cap',  'sum'),
+    Stocks_high_cap_total=  ('Stocks_high_cap', 'sum')).reset_index()
 
 mat_no = 10 # Number of materials
 
@@ -325,15 +327,15 @@ stocks_ScP2_calc_shares = stocks_ScP2_calc_shares[stocks_ScP2_calc_shares['Year'
 stocks_ScP2_calc_shares[['FU_cap', 'Area_cap', 'Area_low_cap', 'Area_high_cap', 'POP']] /= mat_no
 
 stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares.groupby('ISO3_CODE')[['FU_cap', 'Area_cap', 'Stocks_cap']].sum().reset_index()
-stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'FU_cap': 'FU_cap_total'})
-stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'Area_cap': 'Area_cap_total'})
+stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'FU_cap':     'FU_cap_total'})
+stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'Area_cap':   'Area_cap_total'})
 stocks_ScP2_calc_shares_t = stocks_ScP2_calc_shares_t.rename(columns={'Stocks_cap': 'Stocks_cap_total'})
 
 stocks_ScP2_calc_shares = pd.merge(stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, on=['ISO3_CODE'], how='inner')
 
-stocks_ScP2_calc_shares['FU_cap_share'] = stocks_ScP2_calc_shares['FU_cap'] / stocks_ScP2_calc_shares['FU_cap_total']
-stocks_ScP2_calc_shares['Area_cap_share'] = stocks_ScP2_calc_shares['Area_cap'] / stocks_ScP2_calc_shares['Area_cap_total']
-stocks_ScP2_calc_shares['Stocks_cap_share'] = stocks_ScP2_calc_shares['Stocks_cap'] / stocks_ScP2_calc_shares['Stocks_cap_total']
+stocks_ScP2_calc_shares['FU_cap_share'] =       stocks_ScP2_calc_shares['FU_cap']       / stocks_ScP2_calc_shares['FU_cap_total']
+stocks_ScP2_calc_shares['Area_cap_share'] =     stocks_ScP2_calc_shares['Area_cap']     / stocks_ScP2_calc_shares['Area_cap_total']
+stocks_ScP2_calc_shares['Stocks_cap_share'] =   stocks_ScP2_calc_shares['Stocks_cap']   / stocks_ScP2_calc_shares['Stocks_cap_total']
 
 stocks_ScP2_calc_shares = stocks_ScP2_calc_shares.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap_share', 'Area_cap_share', 'Stocks_cap_share']]
 stocks_ScP2_calc_shares = stocks_ScP2_calc_shares
@@ -344,12 +346,12 @@ ScP2_stocks_threshold = 100 # Set decent stock level threshold (based on Virág 
 
 stocks_ScP2_calc_ty.loc[stocks_ScP2_calc_ty['Stocks_cap_total'] <= ScP2_stocks_threshold, 'Stocks_cap_total'] = ScP2_stocks_threshold # Setting Stocks_cap to treshold
 
-stocks_ScP2_calc_ty['FU_cap_total'] = (stocks_ScP2_calc_total['FU_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_ty['Stocks_cap_total'] # Scaling FU_cap and Area_cap in relation to the new Stocks_cap_total
-stocks_ScP2_calc_ty['Area_cap_total'] = (stocks_ScP2_calc_total['Area_cap_total'] / stocks_ScP2_calc_total['Stocks_cap_total']) * stocks_ScP2_calc_ty['Stocks_cap_total']
+stocks_ScP2_calc_ty['FU_cap_total'] =   (stocks_ScP2_calc_total['FU_cap_total']     / stocks_ScP2_calc_total['Stocks_cap_total'])   * stocks_ScP2_calc_ty['Stocks_cap_total'] # Scaling FU_cap and Area_cap in relation to the new Stocks_cap_total
+stocks_ScP2_calc_ty['Area_cap_total'] = (stocks_ScP2_calc_total['Area_cap_total']   / stocks_ScP2_calc_total['Stocks_cap_total'])   * stocks_ScP2_calc_ty['Stocks_cap_total']
 
 stocks_ScP2_calc_ty_disaggr = pd.merge(stocks_ScP2_calc_shares, stocks_ScP2_calc_ty, on=['ISO3_CODE', 'Year', 'POP'], how='left')
-stocks_ScP2_calc_ty_disaggr['FU_cap'] = stocks_ScP2_calc_ty_disaggr['FU_cap_total'] * stocks_ScP2_calc_ty_disaggr['FU_cap_share']
-stocks_ScP2_calc_ty_disaggr['Area_cap'] = stocks_ScP2_calc_ty_disaggr['Area_cap_total'] * stocks_ScP2_calc_ty_disaggr['Area_cap_share']
+stocks_ScP2_calc_ty_disaggr['FU_cap'] =     stocks_ScP2_calc_ty_disaggr['FU_cap_total']     * stocks_ScP2_calc_ty_disaggr['FU_cap_share']
+stocks_ScP2_calc_ty_disaggr['Area_cap'] =   stocks_ScP2_calc_ty_disaggr['Area_cap_total']   * stocks_ScP2_calc_ty_disaggr['Area_cap_share']
 stocks_ScP2_calc_ty_disaggr['Stocks_cap'] = stocks_ScP2_calc_ty_disaggr['Stocks_cap_total'] * stocks_ScP2_calc_ty_disaggr['Stocks_cap_share']
 stocks_ScP2_calc_ty_disaggr = stocks_ScP2_calc_ty_disaggr.loc[:, ['ISO3_CODE', 'Year', 'POP', 'Type', 'Material', 'FU_cap', 'Area_cap', 'Stocks_cap']]
 
@@ -952,7 +954,7 @@ ord_ssp = [ 'R12_NAM',
 
 #%%% Material stocks
 
-select_sensit = 'mean' # Select sensitivity: low, mean, high
+select_sensit = 'low' # Select sensitivity: low, mean, high
 
 #%%%% Total stocks (scenario comparison)
 
@@ -960,6 +962,11 @@ scenarios_overview_stocks = stocks_forecast_comb.copy()
 scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == select_sensit] 
 scenarios_overview_stocks = scenarios_overview_stocks.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
 scenarios_overview_stocks = scenarios_overview_stocks.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+
+scenarios_overview_stocks_low = stocks_forecast_comb.copy()
+scenarios_overview_stocks_low = scenarios_overview_stocks_low[scenarios_overview_stocks_low['Sensit'] == "low"] 
+scenarios_overview_stocks_low = scenarios_overview_stocks_low.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+scenarios_overview_stocks_low = scenarios_overview_stocks_low.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
 
 pivot_df = scenarios_overview_stocks.copy()
 pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
@@ -980,6 +987,53 @@ plt.ylim(0, 1100)
     
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_total.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%% Total stocks (scenario comparison, with uncertainty)
+
+sensit_levels = ['low', 'mean', 'high']
+df_dict = {}
+
+for sensit in sensit_levels:
+    df = stocks_forecast_comb.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin(['2022', '2023'])]
+
+merged_df = df_dict['mean'].copy()
+for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+plt.figure(figsize=(10, 6))
+
+for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data = merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low'] /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+plt.xlabel('Year')
+plt.ylabel('Material stocks (Gt)')
+plt.title('Global mobility infrastructure stocks')
+plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.grid(True)
+plt.ylim(0, 2000)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/global_mobility_stocks_total_error.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%%% Total road-based stocks (scenario comparison)
