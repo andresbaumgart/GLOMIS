@@ -126,9 +126,9 @@ invent_OSM_trans['Area_low'] =  invent_OSM_trans['FU'] * invent_OSM_trans['Width
 invent_OSM_trans['Area_high'] = invent_OSM_trans['FU'] * invent_OSM_trans['Width_high'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
 
 invent_OSM_stocks = pd.merge(invent_OSM_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_OSM_stocks['Stocks'] =       invent_OSM_stocks['Area'] * invent_OSM_stocks['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
-invent_OSM_stocks['Stocks_low'] =   invent_OSM_stocks['Area_low'] * invent_OSM_stocks['MI_low'] # Low-estimate stocks
-invent_OSM_stocks['Stocks_high'] =  invent_OSM_stocks['Area_high'] * invent_OSM_stocks['MI_high'] # High-estimate stocks
+invent_OSM_stocks['Stocks'] =       invent_OSM_stocks['Area']       * invent_OSM_stocks['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
+invent_OSM_stocks['Stocks_low'] =   invent_OSM_stocks['Area_low']   * invent_OSM_stocks['MI_low'] # Low-estimate stocks
+invent_OSM_stocks['Stocks_high'] =  invent_OSM_stocks['Area_high']  * invent_OSM_stocks['MI_high'] # High-estimate stocks
 invent_OSM_stocks = invent_OSM_stocks.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Width_low', 'Width_high', 'Region_widths', 'Region_MI'])
 
 #%%%% OA runways
