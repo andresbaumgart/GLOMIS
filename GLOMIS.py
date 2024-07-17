@@ -5,34 +5,31 @@ Created on Tue Jun  4 09:16:27 2024
 GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 @author: andrebaumgart
 """
-
 #%% Notes
 
 # General 
 
 ## Why is uncertainty in stocks decreasing over time for ScP2 but not for ScP1 and ScP3? >> low and high not correctly calculatedi n decent stock scenario
 
+##  Sigmoid curve: bell shape realistic?
+## Correct data jumps in flows in early nad later years: why jump from 2025 to 2026? Smoothen using interpolation? Not in line with stocks then
+
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't decrease
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
 
-## Why did the does the ratio of roads to rail change over time in the background scenario when totals are forecasted? Ratios would remain the same because all stocks are coupled with transport energy? Check stocks_forecast calculation
-
-## Expansion flows: Currently, flows are the same every year because of linear interpolation without delay curve: add delay
-
 # Scenarios
 
-## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecast at country level
+## Background: Replace transport energy-coupled forecast with indexed vkm-coupled forecast (see Scenario_new.xlsx)
+
+## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecasts at country level (interim use )
 ## Sc2: Create two variants of decent stock level scenarios with different threshold (75 vs. 150 t/cap, currently 125 t/cap) to account for range? Alternatively, use 75 to 150 as part of uncertainty (low, high?)
 
-## Sc3: Stock-driven approach: Identify countries whose stock level to converge to based on absolute t/cap or share of rail in total infratructure
 ## Sc3: Have one additional scenario where demolition occurs and one where it doesn't? (e.g., premature removal of road stocks due to modal shift)
-## Sc3: Implement curve after which countries whose road stocks stagnate begin to stagnate
-## Sc3: Target country selection currently based on pkm (Wiki); should be pkm + tkm?
-
+## Sc3: Replace with new calculation (modal split shift-based)
+## Sc3: Change scenario so that low income countries still have growth for low-income roads, otherwise unrealistic?
+    
 ## Sc4: Currently, prospective stocks in 2050 are set (If set to zero, we would have active demolition) - check
 ## Sc4/5: Add delay to stagnation/demolition of fuel stations/parking surfaces?
-## Sc5: Half t/cap by 2010 (reflecting 50% decrease in cars and parking lots required) – if this is less than 2025 t/cap, then set to 2025 value (lower limit)
-## Sc5: Perhaps couple parking stocks with car ownership rates (cars/cap) and population forecasts (if data available) 
 
 ## Sc6: Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Sc6: When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
@@ -44,6 +41,7 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from scipy.special import expit
 
 #%% Input 
 
@@ -108,7 +106,7 @@ input_pop = input_pop[input_pop['Year'] >= 2023]
 
 input_energy = pd.read_excel(os.path.join(main_path, 'input/additional/NGFS/transport_energy_interpolated_extrapolated.xlsx'), sheet_name='data') # Downscaled IEA transport energy data
 input_energy = pd.melt(input_energy, id_vars=['ISO3_CODE'], var_name='Year', value_name='Energy') # Unit = EJ/yr
-input_energy = input_energy[input_energy['Year'] <= 2060]
+input_energy = input_energy[input_energy['Year'] <= 2060] # REMOVE ONCE FULLY REPLACED BY VKM
 
 #%% Model
 
@@ -484,15 +482,8 @@ stocks_ScP3_target.rename(columns={'2060': '2060_sc'}, inplace=True)
 
 #%%%%%% Calculation of convergence scenarios
 
-# Change to: https://chatgpt.com/c/75ed204c-da6f-49c5-b753-4a523a8767f7
-
-from scipy.special import expit  # Import sigmoid function from scipy
-
-# Assuming stocks_forecast and stocks_ScP2_target, stocks_ScP3_target are defined elsewhere
-
 stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target]
 
-# Assuming input_para and stocks_forecast are defined elsewhere
 for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']):
     parameter_value = input_para.loc[input_para['Parameter_no'] == 'C1', scenario_col].iloc[0]
     
@@ -509,8 +500,7 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
         merged_df.drop(columns=['2060_sc'], inplace=True)
         locals()[f'stocks_forecast_ScP{i+1}'] = merged_df
         
-        # Apply sigmoid interpolation for P2 and P3
-        for year in range(2026, 2060):
+        for year in range(2026, 2060): # Apply sigmoid interpolation for P2 and P3
             alpha = (year - 2025) / (2060 - 2025)
             merged_df[str(year)] = merged_df['2025'] + (merged_df['2060'] - merged_df['2025']) * expit(9 * (alpha - 0.5)) # Set growth and midpoint
         
@@ -714,7 +704,7 @@ dfs_merged = []
 for key, df in stocks_forecast_dict.items():
     merged_df = pd.merge(df, corresp_types_pub[['Type', 'Type_pub']], on='Type', how='left') # Merge with Type_pub
     
-    agg_columns = { # Aggregation (area and FU not aggregated, otherwise double counting)
+    agg_columns = { # Aggregation (area and FU not aggregated, otherwise double-counting)
         'Stocks': 'sum',
         'Flows_exp': 'sum',
         'Flows_maint': 'sum',
