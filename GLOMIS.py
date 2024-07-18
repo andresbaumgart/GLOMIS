@@ -5,21 +5,19 @@ Created on Tue Jun  4 09:16:27 2024
 GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 @author: andrebaumgart
 """
+
 #%% Notes
 
-# General 
+# General
 
 ## Why is uncertainty in stocks decreasing over time for ScP2 but not for ScP1 and ScP3? >> low and high not correctly calculatedi n decent stock scenario
-
-##  Sigmoid curve: bell shape realistic?
-## Correct data jumps in flows in early nad later years: why jump from 2025 to 2026? Smoothen using interpolation? Not in line with stocks then
 
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't decrease
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
 
 # Scenarios
 
-## Background: Replace transport energy-coupled forecast with indexed vkm-coupled forecast (see Scenario_new.xlsx)
+## Background: Replace transport energy-coupled forecast with indexed vkm-coupled forecast (see Scenario_new.xlsx): OECD-ITF Current ambition scenario (more like a WEM than BAU, but more realistic prediction of future)
 
 ## Sc2: Replace transport energy-coupled with vkm-coupled (MESSAGEix-Transport) forecasts at country level (interim use )
 ## Sc2: Create two variants of decent stock level scenarios with different threshold (75 vs. 150 t/cap, currently 125 t/cap) to account for range? Alternatively, use 75 to 150 as part of uncertainty (low, high?)
@@ -33,7 +31,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## Sc6: Improve road maintenance data: more technical aspects? Addition of new materials (polymers?)
 ## Sc6: When adding MI factors check input_para: Add rule that MI factors are placed in C4 (LT extension) with ones that facilitate LT extension (region-specific?)
-## Sc6: Gradual increase of LT by 2030 (or coupled with new MI: only for cumulative expansion flows in asphalt)
+## Sc6: Gradual increase of LT from 2026 to 2035 (ideally or coupled with new MI: only for cumulative expansion flows in asphalt: implement in expansion calculation: change material composition of annual additions based on literature on life-extending construction)  
 
 #%% Packages
 
@@ -446,6 +444,7 @@ stocks_ScP3_shares_rr_rail_mod.loc[condition, '2060'] = stocks_ScP3_shares_rr_ra
 stocks_ScP3_shares_rr_rail_mod.drop(columns=['Share_target'], inplace=True)
 
 # Shares to disaggregated values
+## Rails
 
 stocks_ScP3_total = stocks_ScP3_total[['ISO3_CODE', 'Type_main', 'Sensit', 'Variable', '2060']]
 
@@ -459,25 +458,45 @@ stocks_ScP3_total_rail_disag['2060'] = stocks_ScP3_total_rail_disag['2060'] * st
 stocks_ScP3_total_rail_disag = stocks_ScP3_total_rail_disag.drop(['2060_share', 'Type_main'], axis=1)
 stocks_ScP3_total_rail_disag = stocks_ScP3_total_rail_disag.dropna(subset=['2060'])
 
-# Add code: Take stocks_ScP3_total_rail_disag and match with stocks_forecast_ScP3
-## For countries that are included in stocks_ScP3_iso, replace target year values with 2030 values from stocks_forecast_ScP3 (assumes that no further expansion beyond 2030 will occur)
-## For countries that are not included, take stocks_forecast_ScP3 target year values
+## Roads
+### For countries that are included in stocks_ScP3_iso, replace target year values with 2030 values from stocks_forecast_ScP3 (assumes that no further expansion beyond 2030 will occur)
+### For countries that are not included, take stocks_forecast_ScP3 target year values  
 
-def overwrite_value(row):
+stocks_ScP3_total_road_disag = stocks_forecast_ScP3.copy()
+stocks_ScP3_total_road_disag = pd.merge(stocks_ScP3_total_road_disag, corresp_regions[['ISO3_CODE', 'region_code']], on=['ISO3_CODE'], how='left')
+
+def overwrite_value_change(row):
     iso_code = row['ISO3_CODE']
     if iso_code in stocks_ScP3_iso:
-        return row['2030'] # Set year for which stock level will be set for 2060 (convergence to this level until target year)
+        return row['2060'] # Set year of values where road stocks stagnate (overwriting 2060 values) for countries/types whose road stocks do not stagnate (if '2060' = continued growth)
+    else:
+        return row['2060']  
+    
+stocks_ScP3_total_road_disag_change = stocks_ScP3_total_road_disag[stocks_ScP3_total_road_disag['region_code'].isin(['LMI', 'LI'])] # Filter for which countries a slowing/stop of road construction is to occur
+stocks_ScP3_total_road_disag_change = stocks_ScP3_total_road_disag_change[stocks_ScP3_total_road_disag_change['Type'].isin(['road_local', 'road_rural'])]
+
+stocks_ScP3_total_road_disag_change = stocks_ScP3_total_road_disag_change[~stocks_ScP3_total_road_disag_change['Type'].str.startswith('rail_') & ~stocks_ScP3_total_road_disag_change['Type'].isin(['other_runways_asphalt', 'other_runways_concrete', 'other_runways_unpaved'])]
+stocks_ScP3_total_road_disag_change['2060'] = stocks_ScP3_total_road_disag_change.apply(overwrite_value_change, axis=1)
+stocks_ScP3_total_road_disag_change.drop(columns=[str(year) for year in range(2022, 2060)], inplace=True)
+    
+def overwrite_value_no_change(row):
+    iso_code = row['ISO3_CODE']
+    if iso_code in stocks_ScP3_iso:
+        return row['2030'] # Set year of values where road stocks stagnate (overwriting 2060 values) for countries/types whose road stocks do stagnate
     else:
         return row['2060']
 
-stocks_ScP3_total_road_disag = stocks_forecast_ScP3.copy()
-stocks_ScP3_total_road_disag = stocks_ScP3_total_road_disag[~stocks_ScP3_total_road_disag['Type'].str.startswith('rail_') & ~stocks_ScP3_total_road_disag['Type'].isin(['other_runways_asphalt', 'other_runways_concrete', 'other_runways_unpaved'])]
-stocks_ScP3_total_road_disag['2060'] = stocks_ScP3_total_road_disag.apply(overwrite_value, axis=1)
-stocks_ScP3_total_road_disag.drop(columns=[str(year) for year in range(2022, 2060)], inplace=True)
+stocks_ScP3_total_road_disag_no_change = stocks_ScP3_total_road_disag[~((stocks_ScP3_total_road_disag['region_code'].isin(['LMI', 'LI']) & stocks_ScP3_total_road_disag['Type'].isin(['road_local', 'road_rural'])))]
 
-# Create final scenario target
+stocks_ScP3_total_road_disag_no_change = stocks_ScP3_total_road_disag_no_change[~stocks_ScP3_total_road_disag_no_change['Type'].str.startswith('rail_') & ~stocks_ScP3_total_road_disag_no_change['Type'].isin(['other_runways_asphalt', 'other_runways_concrete', 'other_runways_unpaved'])]
+stocks_ScP3_total_road_disag_no_change['2060'] = stocks_ScP3_total_road_disag_no_change.apply(overwrite_value_no_change, axis=1)
+stocks_ScP3_total_road_disag_no_change.drop(columns=[str(year) for year in range(2022, 2060)], inplace=True)
 
-stocks_ScP3_target = pd.concat([stocks_ScP3_total_road_disag, stocks_ScP3_total_rail_disag, stocks_ScP3_other], axis=0, ignore_index=True)
+stocks_ScP3_total_road_disag_merge =  pd.concat([stocks_ScP3_total_road_disag_change, stocks_ScP3_total_road_disag_no_change], axis=0, ignore_index=True)
+
+# Final scenario target
+
+stocks_ScP3_target = pd.concat([stocks_ScP3_total_road_disag_merge, stocks_ScP3_total_rail_disag, stocks_ScP3_other], axis=0, ignore_index=True)
 stocks_ScP3_target.rename(columns={'2060': '2060_sc'}, inplace=True)
 
 #%%%%%% Calculation of convergence scenarios
@@ -500,9 +519,10 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
         merged_df.drop(columns=['2060_sc'], inplace=True)
         locals()[f'stocks_forecast_ScP{i+1}'] = merged_df
         
-        for year in range(2026, 2060): # Apply sigmoid interpolation for P2 and P3
+        for year in range(2026, 2060):
             alpha = (year - 2025) / (2060 - 2025)
-            merged_df[str(year)] = merged_df['2025'] + (merged_df['2060'] - merged_df['2025']) * expit(9 * (alpha - 0.5)) # Set growth and midpoint
+            merged_df[str(year)] = merged_df['2025'] + (merged_df['2060'] - merged_df['2025']) * (np.exp(alpha) - 1) / (np.exp(1) - 1) # Exponential interpolation
+            # merged_df[str(year)] = merged_df['2025'] + (merged_df['2060'] - merged_df['2025']) * expit(9 * (alpha - 0.5)) # Sigmoid interpolation (logarithmic)
         
     else:
         continue
@@ -626,19 +646,36 @@ wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years (high-cl
 
 # gr_repl =     0.0055 # Guardrails (Source: Guerrieri et al. 2015); replacement factor: 0.55% (11% per LT of 20 years to be replaced)
 
+# Define the function to calculate gradual increase
+def gradual_increase(year, start_year=2026, end_year=2035, max_increase=1.5):
+    if year < start_year:
+        return 1
+    elif year > end_year:
+        return max_increase
+    else:
+        return 1 + (max_increase - 1) * (year - start_year) / (end_year - start_year)
+
+# Existing constants
+wc_ratio = 0.2  # Ratio of asphalt wearing course to full road thickness
+wc_LT_lc = 12  # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
+wc_LT_hc = 8  # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
+
 list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge', 'road_local_tunnel', 'road_rural_tunnel']
 list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt', 'road_parking_surface']
 
-def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculate maintenance flows
-
+# Define the maintenance flows calculation function
+def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT):
     df['Year'] = df['Year'].astype(int)
+    
+    # Local class
     stocks_forecast_asph_lc = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
     stocks_forecast_asph_lc = stocks_forecast_asph_lc[stocks_forecast_asph_lc['Material'] == 'asphalt']
     stocks_forecast_asph_lc = stocks_forecast_asph_lc[stocks_forecast_asph_lc['Type'].isin(list_lc)]
     stocks_forecast_asph_lc = pd.merge(stocks_forecast_asph_lc, input_LT, on=['Region_LT', 'Type', 'Material'], how='inner').drop(columns=['Region_LT'])
     stocks_forecast_asph_lc['Flows_maint'] = (((stocks_forecast_asph_lc['Stocks'] - stocks_forecast_asph_lc['Flows_exp']) * (1 - wc_ratio)) * (1 / stocks_forecast_asph_lc['LT'])) + (((stocks_forecast_asph_lc['Stocks'] - stocks_forecast_asph_lc['Flows_exp']) * (wc_ratio)) * (1 / wc_LT_lc))
     stocks_forecast_asph_lc = stocks_forecast_asph_lc.drop(columns=['LT'])
-
+    
+    # High class
     stocks_forecast_asph_hc = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
     stocks_forecast_asph_hc = stocks_forecast_asph_hc[stocks_forecast_asph_hc['Material'] == 'asphalt']
     stocks_forecast_asph_hc = stocks_forecast_asph_hc[stocks_forecast_asph_hc['Type'].isin(list_hc)]
@@ -646,48 +683,57 @@ def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculate ma
     stocks_forecast_asph_hc['Flows_maint'] = (((stocks_forecast_asph_hc['Stocks'] - stocks_forecast_asph_hc['Flows_exp']) * (1 - wc_ratio)) * (1 / stocks_forecast_asph_hc['LT'])) + (((stocks_forecast_asph_hc['Stocks'] - stocks_forecast_asph_hc['Flows_exp']) * (wc_ratio)) * (1 / wc_LT_hc))
     stocks_forecast_asph_hc = stocks_forecast_asph_hc.drop(columns=['LT'])
     
+    # Other materials
     stocks_forecast_oth_mat = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on=['ISO3_CODE'], how='inner')
     stocks_forecast_oth_mat = stocks_forecast_oth_mat[stocks_forecast_oth_mat['Material'] != 'asphalt']
     stocks_forecast_oth_mat = pd.merge(stocks_forecast_oth_mat, input_LT, on=['Region_LT', 'Type', 'Material'], how='inner').drop(columns=['Region_LT'])
     stocks_forecast_oth_mat['Flows_maint'] = (stocks_forecast_oth_mat['Stocks'] - stocks_forecast_oth_mat['Flows_exp']) * (1 / stocks_forecast_oth_mat['LT'])
-    stocks_forecast_oth_mat = stocks_forecast_oth_mat.drop(columns=['LT']) 
+    stocks_forecast_oth_mat = stocks_forecast_oth_mat.drop(columns=['LT'])
     
-    df_result = pd.concat([stocks_forecast_asph_lc, stocks_forecast_asph_hc, stocks_forecast_oth_mat], ignore_index=True) 
+    df_result = pd.concat([stocks_forecast_asph_lc, stocks_forecast_asph_hc, stocks_forecast_oth_mat], ignore_index=True)
     df_result['Flows_maint'] = df_result['Flows_maint'].fillna(0)
-    df_result['Flows_total'] = df_result['Flows_exp'] + df_result['Flows_maint'] # Calculate total flows
-
+    df_result['Flows_total'] = df_result['Flows_exp'] + df_result['Flows_maint']
+    
     return df_result
 
+# Adjust the processing loop
 for key in stocks_forecast_dict:
     
     scenario_suffix = key.split('_')[-1]
     scenario_column = f'{scenario_suffix}'
-
+    
     stocks_forecast_dict[key]['Year'] = stocks_forecast_dict[key]['Year'].astype(int)
-
-    df_before_2025 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] <= 2025]
-    df_after_2025 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] > 2025]
-
+    
+    df_before_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] <= 2025]
+    df_after_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] > 2025]
+    
     if input_para.loc[input_para['Parameter_no'] == 'C4', scenario_column].values[0] == 'P1':
         input_lt_to_use_before = input_LT
-        input_lt_to_use_after = input_LT
         wc_LT_lc_to_use_before = wc_LT_lc
         wc_LT_hc_to_use_before = wc_LT_hc
-        wc_LT_lc_to_use_after = wc_LT_lc
-        wc_LT_hc_to_use_after = wc_LT_hc
+
+        result_before_2026 = calc_flows_maint(df_before_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
+        result_after_2026 = calc_flows_maint(df_after_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
     else:
         input_lt_to_use_before = input_LT.copy()
-        input_lt_to_use_after = input_LT.copy()
-        specific_materials = ['asphalt']
+        wc_LT_lc_to_use_before = wc_LT_lc
+        wc_LT_hc_to_use_before = wc_LT_hc
+
+        result_before_2026 = calc_flows_maint(df_before_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
         
-        input_lt_to_use_after.loc[input_lt_to_use_after['Material'].isin(specific_materials), 'LT'] *= 1.5 # Increase LT by 50% after 2025
-        wc_LT_lc_to_use_after = wc_LT_lc * 1.5 # Increase wc_LT_lc by 50% after 2025
-        wc_LT_hc_to_use_after = wc_LT_hc * 1.5 # Increase wc_LT_hc by 50% after 2025
+        result_after_2026_list = []
+        for year, group in df_after_2026.groupby('Year'):
+            increase_factor = gradual_increase(year)
+            input_lt_to_use_year = input_LT.copy()
+            input_lt_to_use_year.loc[input_lt_to_use_year['Material'] == 'asphalt', 'LT'] *= increase_factor
+            wc_LT_lc_to_use_year = wc_LT_lc * increase_factor
+            wc_LT_hc_to_use_year = wc_LT_hc * increase_factor
+            result_year = calc_flows_maint(group, wc_ratio, wc_LT_lc_to_use_year, wc_LT_hc_to_use_year, input_lt_to_use_year)
+            result_after_2026_list.append(result_year)
 
-    result_before_2025 = calc_flows_maint(df_before_2025, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
-    result_after_2025 = calc_flows_maint(df_after_2025, wc_ratio, wc_LT_lc_to_use_after, wc_LT_hc_to_use_after, input_lt_to_use_after)
+        result_after_2026 = pd.concat(result_after_2026_list, ignore_index=True)
 
-    stocks_forecast_dict[key] = pd.concat([result_before_2025, result_after_2025], ignore_index=True)
+    stocks_forecast_dict[key] = pd.concat([result_before_2026, result_after_2026], ignore_index=True)
 
 for key in stocks_forecast_dict:
     globals()[f"{key}"] = stocks_forecast_dict[key]
