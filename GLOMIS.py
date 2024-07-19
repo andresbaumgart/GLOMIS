@@ -632,7 +632,7 @@ stocks_forecast_dict = {f"stocks_forecast_ScP{i+1}": df for i, (key, df) in enum
 for key, df in stocks_forecast_dict.items():
     globals()[key] = df    
 
-#%%%% Maintenance flows
+#%%%% Maintenance flows 
 
 # Lifetime specifications
 wc_ratio =  0.2 # Ratio of asphalt wearing course to full road thickness
@@ -646,8 +646,7 @@ wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years (high-cl
 
 # gr_repl =     0.0055 # Guardrails (Source: Guerrieri et al. 2015); replacement factor: 0.55% (11% per LT of 20 years to be replaced)
 
-# Define the function to calculate gradual increase
-def gradual_increase(year, start_year=2026, end_year=2035, max_increase=1.5):
+def gradual_increase(year, start_year=2026, end_year=2030, max_increase=1.5): # Set year (end_year) for when increase in lifetimes is to be reached
     if year < start_year:
         return 1
     elif year > end_year:
@@ -655,7 +654,6 @@ def gradual_increase(year, start_year=2026, end_year=2035, max_increase=1.5):
     else:
         return 1 + (max_increase - 1) * (year - start_year) / (end_year - start_year)
 
-# Existing constants
 wc_ratio = 0.2  # Ratio of asphalt wearing course to full road thickness
 wc_LT_lc = 12  # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
 wc_LT_hc = 8  # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
@@ -663,8 +661,7 @@ wc_LT_hc = 8  # Reduced wearing course lifetime: -30% in expected years (high-cl
 list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge', 'road_local_tunnel', 'road_rural_tunnel']
 list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt', 'road_parking_surface']
 
-# Define the maintenance flows calculation function
-def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT):
+def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculation of maintenance flows
     df['Year'] = df['Year'].astype(int)
     
     # Local class
@@ -696,8 +693,7 @@ def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT):
     
     return df_result
 
-# Adjust the processing loop
-for key in stocks_forecast_dict:
+for key in stocks_forecast_dict: # Adapt function depending on Parameter_no in input_para
     
     scenario_suffix = key.split('_')[-1]
     scenario_column = f'{scenario_suffix}'
