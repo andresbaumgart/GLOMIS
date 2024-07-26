@@ -111,7 +111,7 @@ input_vkm_proxy = pd.read_excel(os.path.join(main_path, 'input/data_traffic_oecd
 
 #%% Model
 
-#%%% Material stocks (baseline)
+#%%% Baseline stocks
 
 #%%%% OSM data
 
@@ -233,7 +233,7 @@ print(f"Total stocks in railway (2024): {invent_OSM_stocks[invent_OSM_stocks['Ty
 print(f"Total stocks in runways (2024): {invent_runways_stocks['Stocks'].sum() / 10**9:.2f} [{invent_runways_stocks['Stocks_low'].sum() / 10**9:.2f}-{invent_runways_stocks['Stocks_high'].sum() / 10**9:.2f}] Gt")
 print(f"Total stocks in other infra (2024): {invent_other_trans['Stocks'].sum() / 10**9:.2f} [{invent_other_trans['Stocks_low'].sum() / 10**9:.2f}-{invent_other_trans['Stocks_high'].sum() / 10**9:.2f}] Gt")
 
-#%%% Scenarios
+#%%% Scenario stocks
 
 #%%%% Background scenario
 
@@ -398,9 +398,9 @@ vkm_ref = vkm_ref.groupby(['OECD_ITF', 'Type_main', 'Year'])['Vkm'].sum().reset_
 vkm_ref = vkm_ref.pivot_table(index=['OECD_ITF', 'Type_main'], columns='Year', values='Vkm', fill_value=0).reset_index()
 vkm_ref.rename(columns={year: str(year) for year in range(2020, 2061)}, inplace=True)
 
-#%%%% Stock-based scenarios
+#%%%% Prospective scenarios
 
-#%%%%% Check 1: Forecast / convergence
+#%%%%% Stock-based scenarios
 
 #%%%%%% Decent stock level convergence
 # Global convergence to decent stock levels
@@ -491,7 +491,6 @@ stocks_ScP2_disaggr_pop = pd.melt(stocks_ScP2_disaggr_pop, id_vars=['ISO3_CODE',
 stocks_ScP2_disaggr_pop['2060_sc'] = stocks_ScP2_disaggr_pop['2060_sc'] * stocks_ScP2_disaggr_pop['Pop']
 stocks_ScP2_disaggr_pop = stocks_ScP2_disaggr_pop.drop(['Pop'], axis=1)
 stocks_ScP2_disaggr_pop['Variable'] = stocks_ScP2_disaggr_pop['Variable'].str.replace('_cap', '')
-
 
 stocks_ScP2_disaggr_mean = stocks_ScP2_disaggr_pop[~stocks_ScP2_disaggr_pop['Variable'].str.contains('_low|_high', case=False, na=False)]
 stocks_ScP2_disaggr_mean['Sensit'] = 'mean'
@@ -653,7 +652,7 @@ vkm_sc[year_columns] = vkm_sc[year_columns].apply(pd.to_numeric, errors='coerce'
 vkm_sc = vkm_sc.set_index(['OECD_ITF', 'Type_main']).interpolate(axis=1).reset_index()
 vkm_sc.drop(columns=['2060_sc_2060'], inplace=True)
 
-#%%%%%% Calculation of convergence scenarios
+#%%%%%%% Calculation of convergence scenarios
 
 stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target]
 
@@ -686,7 +685,7 @@ stocks_forecast_dict = {name: df for name, df in globals().items() if name.start
 for key, df in stocks_forecast_dict.items():
     globals()[key] = df
 
-#%%%%% Check 2: Car sharing
+#%%%%% Car sharing
 
 def scenario_process_P4 (stocks_forecast_df, param_value):
     
@@ -715,7 +714,7 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
 
     stocks_forecast_dict[df_name] = scenario_process_P4(stocks_forecast_dict[df_name], param_value)    
 
-#%%%%% Check 3: Fossil-fuel phase out
+#%%%%% Fossil-fuel phase out
 
 def scenario_process_P5(stocks_forecast_df, param_value):
 
@@ -745,7 +744,7 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
 
     stocks_forecast_dict[df_name] = scenario_process_P5(stocks_forecast_dict[df_name], param_value)
     
-#%%%% Expansion flows
+#%%% Expansion flows
 
 def transform_df(df):
     
@@ -782,7 +781,7 @@ stocks_forecast_dict = {f"stocks_forecast_ScP{i+1}": df for i, (key, df) in enum
 for key, df in stocks_forecast_dict.items():
     globals()[key] = df    
 
-#%%%% Maintenance flows 
+#%%% Maintenance flows 
 
 # Lifetime specifications
 wc_ratio =  0.2 # Ratio of asphalt wearing course to full road thickness
@@ -876,7 +875,7 @@ for key in stocks_forecast_dict:
 
 df_list = [stocks_forecast_dict[key] for key in stocks_forecast_dict]
 
-#%%% Dataframe merging and aggregation
+#%%% Aggregation
 
 corresp_types_pub = corresp_types[['Type', 'Type_pub']]
 corresp_types_pub = corresp_types_pub.drop_duplicates()
@@ -916,7 +915,9 @@ stocks_forecast_comb = pd.concat(dfs_merged, ignore_index=True) # Combined dataf
 # filt = filt[filt['Scenario'] == 'ScP1']
 # filt = filt[filt['Sensit'] == 'mean']
 
-#%%% Visualisation settings
+#%%% Visualisation
+
+#%%%% Settings
 
 # Materials
 col_mat = {
@@ -1123,11 +1124,11 @@ ord_ssp = [ 'R12_NAM',
             'R12_PAO', 
             'R12_RCPA']
 
-#%%% Material stocks
+#%%%% Material stocks
 
 select_sensit = 'low' # Select sensitivity: low, mean, high
 
-#%%%% Total stocks (scenario comparison)
+#%%%%% Total stocks
 
 scenarios_overview_stocks = stocks_forecast_comb.copy()
 scenarios_overview_stocks = scenarios_overview_stocks[scenarios_overview_stocks['Sensit'] == select_sensit] 
@@ -1155,7 +1156,7 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_total.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Total stocks (scenario comparison, with uncertainty)
+#%%%%% Total stocks (incl. uncertainty)
 
 sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
@@ -1202,7 +1203,7 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_total_error.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Total road-based stocks (scenario comparison)
+#%%%%% Total road-based stocks
 
 scenarios_overview_stocks_roads = stocks_forecast_comb.copy()
 scenarios_overview_stocks_roads = scenarios_overview_stocks_roads[scenarios_overview_stocks_roads['Sensit'] == select_sensit] 
@@ -1230,7 +1231,7 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_road.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Total rail-based stocks (scenario comparison)
+#%%%%% Total rail-based stocks 
 
 scenarios_overview_stocks_rail = stocks_forecast_comb.copy()
 scenarios_overview_stocks_rail = scenarios_overview_stocks_rail[scenarios_overview_stocks_rail['Sensit'] == select_sensit] 
@@ -1258,7 +1259,9 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_rail.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Total flows (scenario comparison)
+#%%%% Material flows
+
+#%%%%% Total flows 
 
 scenarios_overview_flows = stocks_forecast_comb.copy()
 scenarios_overview_flows = scenarios_overview_flows[scenarios_overview_flows['Sensit'] == select_sensit] 
@@ -1285,7 +1288,7 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/scenarios_overview_flows_total.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Expansion flows (scenario comparison)
+#%%%%% Expansion flows 
 
 scenarios_overview_flows_exp = stocks_forecast_comb.copy()
 scenarios_overview_flows_exp = scenarios_overview_flows_exp[scenarios_overview_flows_exp['Sensit'] == select_sensit] 
@@ -1312,7 +1315,7 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/scenarios_overview_flows_exp.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Maintenance/replacement flows (scenario comparison)
+#%%%%% Maintenance/replacement flows 
 
 scenarios_overview_flows_maint = stocks_forecast_comb.copy()
 scenarios_overview_flows_maint = scenarios_overview_flows_maint[scenarios_overview_flows_maint['Sensit'] == select_sensit] 
@@ -1339,7 +1342,9 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/scenarios_overview_flows_maint.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Stocks by material
+#%%%% Disaggregated 
+
+#%%%%% Stocks by material
 
 def aggr_stocks_global_mat(df):
     global_mat_stocks = df[df['Year'] != '2023']
@@ -1379,7 +1384,7 @@ for i in range(1, 7):
         global_mat_stocks_p = aggr_stocks_global_mat(stocks_forecast_p)
         plot_stocks_global_mat(global_mat_stocks_p, f'stocks_forecast_ScP{i}')
         
-#%%%% Stocks by infrastructure type            
+#%%%%% Stocks by infrastructure type            
 
 # Disaggregated    
         
@@ -1462,7 +1467,7 @@ for i in range(1, 7):
         plot_stocks_global_typ(global_typ_stocks_p, f'aggr_stocks_forecast_ScP{i}')
         
 
-#%%%% Stocks by income region
+#%%%%% Stocks by income region
 
 def aggr_stocks_global_inc(df):
     global_inc_stocks = df[df['Year'] != '2023']
@@ -1504,9 +1509,9 @@ for i in range(1, 7):
         global_inc_stocks_p = aggr_stocks_global_inc(stocks_forecast_p)
         plot_stocks_global_inc(global_inc_stocks_p, f'stocks_forecast_ScP{i}')
         
-#%%%% Stocks by geographical region
+#%%%%% Stocks by geographical region
 
-#%%%%% Stacked
+#%%%%%% Stacked
 
 def aggr_stocks_global_ssp(df):
     global_ssp_stocks = df[df['Year'] != '2023']
@@ -1548,7 +1553,7 @@ for i in range(1, 7):
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
           
-#%%%%% Line chart
+#%%%%%% Line chart
 
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line'):
     years = global_ssp_stocks.index
@@ -1584,7 +1589,7 @@ for i in range(1, 7):
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp_line(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
              
-#%%%%% Line chart (indexed)  
+#%%%%%% Line chart (indexed)  
         
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line_index'):
     years = global_ssp_stocks.index
@@ -1630,19 +1635,19 @@ for i in range(1, 7):
 #%% Clean-up
 # Delete redundant intermediate variables
 
-variables_to_keep = {'stocks_forecast_ScP1', 
-                     'stocks_forecast_ScP2',
-                     'stocks_forecast_ScP3',
-                     'stocks_forecast_ScP4',
-                     'stocks_forecast_ScP5',
-                     'stocks_forecast_ScP6',
-                     'stocks_forecast_ScP1',
-                     'scenarios_overview_stocks',
+variables_to_keep = {'scenarios_overview_stocks',
                      'scenarios_overview_stocks_roads',
                      'scenarios_overview_stocks_rail',
                      'scenarios_overview_flows',
                      'scenarios_overview_flows_exp',
                      'scenarios_overview_flows_maint',
+                     'stocks_forecast_comb',
+                     'stocks_forecast_ScP1', 
+                     'stocks_forecast_ScP2',
+                     'stocks_forecast_ScP3',
+                     'stocks_forecast_ScP4',
+                     'stocks_forecast_ScP5',
+                     'stocks_forecast_ScP6',
                      'vkm_ref',
                      'vkm_sc'}
 
