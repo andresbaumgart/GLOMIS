@@ -40,7 +40,6 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from scipy.special import expit
 
 #%% Input 
 
@@ -238,27 +237,35 @@ print(f"Total stocks in other infra (2024): {invent_other_trans['Stocks'].sum() 
 
 #%%%% Background scenario
 
-extension_years = list(range(2051, 2061))
+from sklearn.preprocessing import PolynomialFeatures
+from sklearn.linear_model import LinearRegression
 
-def extrapolate_vkm(df, years_to_extend): # Function to extrapolate Vkm values
-    grouped = df.groupby(['OECD_ITF', 'Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario'])
+def extrapolate_vkm(df, years_to_extend, start_year=2025, end_year=2050, degree=2): # Extrapolate to 2060 using data from 2025 to 2050
+    filtered_df = df[(df['Year'] >= start_year) & (df['Year'] <= end_year)]
+    grouped = filtered_df.groupby(['OECD_ITF', 'Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario'])
     extended_rows = []
     
-    for name, group in grouped: # Fit a linear model to the data
-        x = group['Year']
-        y = group['Vkm']
-        A = np.vstack([x, np.ones(len(x))]).T # Calculate slope and intercept for linear extrapolation
-        m, c = np.linalg.lstsq(A, y, rcond=None)[0]
+    for name, group in grouped:
+        x = group['Year'].values.reshape(-1, 1)  # Reshape for sklearn
+        y = group['Vkm'].values
         
-        new_years = np.array(years_to_extend) # Generate Vkm for the new years
-        new_vkm = m * new_years + c
+        # Polynomial fitting: polynomial regression (2nd degree) to fit curve to historic data 
+        poly = PolynomialFeatures(degree=degree)
+        x_poly = poly.fit_transform(x)
+        model = LinearRegression().fit(x_poly, y)
         
-        for year, vkm in zip(new_years, new_vkm):
+        new_years = np.array(years_to_extend).reshape(-1, 1)
+        new_years_poly = poly.transform(new_years)
+        new_vkm = model.predict(new_years_poly)
+        
+        for year, vkm in zip(years_to_extend, new_vkm):
             extended_rows.append(list(name) + [year, vkm])
-            
+    
     extended_df = pd.DataFrame(extended_rows, columns=df.columns)
     result_df = pd.concat([df, extended_df], ignore_index=True)
     return result_df
+
+extension_years = list(range(2051, 2061))
 
 input_vkm_ext = extrapolate_vkm(input_vkm, extension_years)
 
@@ -1356,10 +1363,10 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)  
     plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
     plt.grid(True)
-    plt.ylim(0, 800) 
+    plt.ylim(0, 1100) 
 
     filename = os.path.join(output_folder, f"{df_name}_mat.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -1398,10 +1405,10 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14) 
     plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
     plt.grid(True)
-    plt.ylim(0, 800)
+    plt.ylim(0, 1100)
 
     filename = os.path.join(output_folder, f"{df_name}_typ.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -1438,10 +1445,10 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)  
     plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
     plt.grid(True)
-    plt.ylim(0, 800) 
+    plt.ylim(0, 1100) 
 
     filename = os.path.join(output_folder, f"{df_name}_mat.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -1481,10 +1488,10 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)
     plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
     plt.grid(True)
-    plt.ylim(0, 800)
+    plt.ylim(0, 1100)
 
     filename = os.path.join(output_folder, f"{df_name}_inc.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -1498,6 +1505,8 @@ for i in range(1, 7):
         plot_stocks_global_inc(global_inc_stocks_p, f'stocks_forecast_ScP{i}')
         
 #%%%% Stocks by geographical region
+
+#%%%%% Stacked
 
 def aggr_stocks_global_ssp(df):
     global_ssp_stocks = df[df['Year'] != '2023']
@@ -1523,10 +1532,10 @@ def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/fig
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
     plt.grid(True)
-    plt.ylim(0, 800)
+    plt.ylim(0, 1100)
 
     filename = os.path.join(output_folder, f"{df_name}_inc.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -1539,7 +1548,7 @@ for i in range(1, 7):
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
           
-# Line chart
+#%%%%% Line chart
 
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line'):
     years = global_ssp_stocks.index
@@ -1559,7 +1568,7 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::2], labels=years[::2], fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
     plt.grid(True)
     plt.ylim(0, 200)
@@ -1575,8 +1584,70 @@ for i in range(1, 7):
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp_line(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
              
+#%%%%% Line chart (indexed)  
+        
+def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line_index'):
+    years = global_ssp_stocks.index
+    ssp = global_ssp_stocks.columns
+    by_ssp = global_ssp_stocks.T.values
+
+    # Ensure the data contains 2020
+    if 2020 not in years:
+        raise ValueError("The data does not contain values for the year 2020.")
+
+    idx_2020 = list(years).index(2020)
+    
+    indexed_by_ssp = by_ssp / by_ssp[:, idx_2020][:, None]
+
+    col_ssp_list = [col_ssp[SSP_R12] for SSP_R12 in ssp]
+
+    plt.figure(figsize=(12, 8))
+    
+    for i, ssp_region in enumerate(ssp):
+        plt.plot(years, indexed_by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
+        plt.scatter(years, indexed_by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
+
+    plt.title('Global mobility infrastructure', fontsize=14)
+    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.xlabel('Year', fontsize=14)
+    plt.ylabel('Indexed Material stocks (relative to 2020)', fontsize=14)
+    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
+    plt.yticks(fontsize=12)
+    plt.grid(True)
+
+    filename = os.path.join(output_folder, f"{df_name}_inc_line_index.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+for i in range(1, 7):
+    stocks_forecast_p = globals().get(f'stocks_forecast_ScP{i}', None)
+    
+    if stocks_forecast_p is not None:
+        global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
+        plot_stocks_global_ssp_line(global_ssp_stocks_p, f'stocks_forecast_ScP{i}')
                 
 #%% Clean-up
 # Delete redundant intermediate variables
-# del stocks_forecast_dict, stocks_Sc_target_list, stocks_ScP2_target, stocks_ScP3_target, merged_df, corresp_types_pub, i, parameter_value, scenario_col, input_invent_OSM, input_invent_other, input_invent_runways, invent_runways_trans, invent_OSM_trans, invent_OSM_stocks, invent_runways_stocks, invent_other_trans, input_runways_codes, input_runways_surface, input_widths, input_widths_low, input_widths_high, input_MI, input_MI_mean, input_MI_low, input_MI_high, invent_other_trans_gr, invent_other_trans_rm, invent_other_trans_rs, typ_other_gr, typ_other_rm, typ_other_rs, iso3, missing_iso, row_energy, new_rows, new_rows_df,input_energy_expanded, year, energy_value, input_energy_base, stocks_base_year, stocks_forecast_mean, stocks_forecast_low, stocks_forecast_high, name, columns_to_drop, stocks_ScP2_calc, stocks_ScP2_calc_ty, stocks_ScP2_calc_ty_disaggr, stocks_ScP2_calc_shares, stocks_ScP2_calc_shares_t, stocks_ScP2_calc_total, stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_low, stocks_ScP2_disaggr_high, stocks_ScP2_disaggr_pop, input_POP_2060, cols_to_nan, mat_no, key, input_LT, years_drop, scenario_column, scenario_suffix, scenario_value, wc_LT_lc, wc_LT_hc, list_lc, list_hc, wc_ratio, columns_order, column, columns, columns_to_update, df_after_2025, df_before_2025, df, df_list, df_name, filt, global_inc_stocks_p, global_mat_stocks_p, global_typ_stocks_p, input_energy_mod, input_lt_to_use_after, input_lt_to_use_before, scenario_data, select_sensit, stocks_forecast_calc, stocks_forecast_p, wc_LT_hc_to_use_after, wc_LT_hc_to_use_before, wc_LT_lc_to_use_after, wc_LT_lc_to_use_before, specific_materials, ScP2_stocks_threshold, scenario, result_after_2025, result_before_2025, pivot_df, param_value, condition, stocks_ScP3_edit, stocks_ScP3_edit_rail, stocks_ScP3_edit_road, stocks_ScP3_edit_rail_melt, stocks_ScP3_edit_road_melt, stocks_ScP3_other, stocks_ScP3_shares_rail, stocks_ScP3_shares_road, stocks_ScP3_shares_rr, stocks_ScP3_shares_rr_rail, stocks_ScP3_shares_rr_road, stocks_ScP3_shares_rr_rail_mod, stocks_ScP3_shares_rr_road_mod, stocks_ScP3_target_shares, stocks_ScP3_total, stocks_ScP3_total_melt, stocks_ScP3_total_rail, stocks_ScP3_total_rail, stocks_ScP3_total_rail_disag, stocks_ScP3_total_road, stocks_ScP3_total_road_disag, stocks_ScP3_type_sum, stocks_ScP3_type_sum_melt, stocks_ScP3_type_sum_rail, stocks_ScP3_type_sum_rail_melt, stocks_ScP3_type_sum_road, stocks_ScP3_type_sum_road_melt, full_years, input_pop_imp 
-# del filt1, filt2
+
+variables_to_keep = {'stocks_forecast_ScP1', 
+                     'stocks_forecast_ScP2',
+                     'stocks_forecast_ScP3',
+                     'stocks_forecast_ScP4',
+                     'stocks_forecast_ScP5',
+                     'stocks_forecast_ScP6',
+                     'stocks_forecast_ScP1',
+                     'scenarios_overview_stocks',
+                     'scenarios_overview_stocks_roads',
+                     'scenarios_overview_stocks_rail',
+                     'scenarios_overview_flows',
+                     'scenarios_overview_flows_exp',
+                     'scenarios_overview_flows_maint',
+                     'vkm_ref',
+                     'vkm_sc'}
+
+current_globals = globals().copy()
+
+for var_name in current_globals:
+    if var_name not in variables_to_keep and var_name not in {'__name__', '__doc__', '__builtins__'}:
+        del globals()[var_name]
