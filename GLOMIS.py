@@ -12,21 +12,18 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## input_vkm_sc: why negative values (e.g. SSA buses international)
 
-## Why is uncertainty in stocks decreasing over time for ScP2 but not for ScP1 and ScP3? >> low and high not correctly calculated in decent stock scenario
-
 ## Why are stocks for HI and UMI reduced in the Sc2 scenario compared to Sc1? Stocks shouldn't decrease
 ### stocks_forecast_Sc2 - stocks_forecast_Sc1, then check where negative values
 
 ## Prepare output for Gamze: see presentation; both aggregated by mateiral and by infratructure type (Roads, Railway, Bridges, Tunnels, Buildings, Charging staions, Guardrails; assign a m2 to all data; aggregate to SSP12)
 ## Check literature on Asphalt recycling rates and possible substituting materials 
 ## Extrapolate to 2100 (dummy values, do in last step)
-## Retrospectively calculate to 2020 (baseline year for MESSAGEix-Materials)
 
 # Scenarios
 
 ## Sc1: Fix bend after 2050 (forecast method?)
 
-## Sc3: Currently, only stocks can be modifie because no country-level traffic data is available
+## Sc3: Currently, only stocks can be modified because no country-level traffic data is available (no modification of actual country-level traffic)
 ## Sc3: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
 
 ## Sc4: Currently, prospective stocks in 2050 are set (If set to zero, we would have active demolition) - check
