@@ -19,6 +19,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## Sc3: Currently, only stocks can be modified because no country-level traffic data is available (no modification of actual country-level traffic)
 ## Sc3: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
+## Sc3: No creation of subways where there have been none before?
 
 ## Sc4: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
 ## Sc4/5: Add delay to stagnation/demolition of fuel stations/parking surfaces?
@@ -89,6 +90,7 @@ full_years = np.arange(input_pop_imp['Year'].min(), input_pop_imp['Year'].max() 
 input_pop = pd.DataFrame()
 
 for code in input_pop_imp['ISO3_CODE'].unique():
+    
     country_data = input_pop_imp[input_pop_imp['ISO3_CODE'] == code]
     country_data = country_data.set_index('Year').reindex(full_years).interpolate(method='linear').reset_index()
     country_data['ISO3_CODE'] = code
@@ -113,14 +115,14 @@ invent_OSM_trans = pd.merge(invent_OSM_trans, corresp_regions[['ISO3_CODE', 'Reg
 invent_OSM_trans = invent_OSM_trans.groupby(['ISO3_CODE', 'Type', 'Region_widths', 'Region_MI', 'FU']).sum().reset_index()
 
 invent_OSM_trans = pd.merge(invent_OSM_trans, input_widths, on=['Region_widths', 'Type'], how='inner')
-invent_OSM_trans['Area'] =      invent_OSM_trans['FU'] * invent_OSM_trans['Width'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
-invent_OSM_trans['Area_low'] =  invent_OSM_trans['FU'] * invent_OSM_trans['Width_low'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
+invent_OSM_trans['Area'] =      invent_OSM_trans['FU'] * invent_OSM_trans['Width']      # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
+invent_OSM_trans['Area_low'] =  invent_OSM_trans['FU'] * invent_OSM_trans['Width_low']  # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
 invent_OSM_trans['Area_high'] = invent_OSM_trans['FU'] * invent_OSM_trans['Width_high'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
 
 invent_OSM_stocks = pd.merge(invent_OSM_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_OSM_stocks['Stocks'] =      invent_OSM_stocks['Area']       * invent_OSM_stocks['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
-invent_OSM_stocks['Stocks_low'] =  invent_OSM_stocks['Area_low']   * invent_OSM_stocks['MI_low'] # Low-estimate stocks
-invent_OSM_stocks['Stocks_high'] = invent_OSM_stocks['Area_high']  * invent_OSM_stocks['MI_high'] # High-estimate stocks
+invent_OSM_stocks['Stocks'] =      invent_OSM_stocks['Area']      * invent_OSM_stocks['MI']      # Calculate material stocks per infrastructure type; stocks unit = metric tons
+invent_OSM_stocks['Stocks_low'] =  invent_OSM_stocks['Area_low']  * invent_OSM_stocks['MI_low']  # Low-estimate stocks
+invent_OSM_stocks['Stocks_high'] = invent_OSM_stocks['Area_high'] * invent_OSM_stocks['MI_high'] # High-estimate stocks
 invent_OSM_stocks =                invent_OSM_stocks.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Width_low', 'Width_high', 'Region_widths', 'Region_MI'])
 
 #%%%% OA runways
@@ -130,16 +132,16 @@ invent_runways_trans = pd.merge(invent_runways_trans, input_runways_surface, on=
 invent_runways_trans['surface_type'] = invent_runways_trans['surface_type'].replace({'Asphalt':'other_runways_asphalt', 'Concrete':'other_runways_concrete', 'Unpaved':'other_runways_unpaved'})
 invent_runways_trans =                 invent_runways_trans.rename(columns={'surface_type': 'Type'})
 
-invent_runways_trans['FU'] =    invent_runways_trans['length_ft'] * 0.3048 # Convert to feet
-invent_runways_trans['Width'] = invent_runways_trans['width_ft'] * 0.3048 # Convert to feet 
+invent_runways_trans['FU'] =    invent_runways_trans['length_ft'] * 0.3048 # Convert feet to meters
+invent_runways_trans['Width'] = invent_runways_trans['width_ft']  * 0.3048 # Convert feet to meters 
 invent_runways_trans =          invent_runways_trans[['ISO3_CODE', 'Type', 'FU', 'Width']]
 invent_runways_trans['Area'] =  invent_runways_trans['FU'] * invent_runways_trans['Width'] # Calculate area per airport
 invent_runways_trans =          invent_runways_trans.groupby(['ISO3_CODE', 'Type']).sum().reset_index()
 
 invent_runways_trans =  pd.merge(invent_runways_trans, corresp_regions[['ISO3_CODE', 'Region_widths', 'Region_MI']], on=['ISO3_CODE'], how='inner')
 invent_runways_stocks = pd.merge(invent_runways_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_runways_stocks['Stocks'] =      invent_runways_stocks['Area'] * invent_runways_stocks['MI'] # Calculate material stocks; stocks unit = kg
-invent_runways_stocks['Stocks_low'] =  invent_runways_stocks['Area'] * invent_runways_stocks['MI_low'] # Low-estimate stocks
+invent_runways_stocks['Stocks'] =      invent_runways_stocks['Area'] * invent_runways_stocks['MI']      # Calculate material stocks; stocks unit = metric tons
+invent_runways_stocks['Stocks_low'] =  invent_runways_stocks['Area'] * invent_runways_stocks['MI_low']  # Low-estimate stocks
 invent_runways_stocks['Stocks_high'] = invent_runways_stocks['Area'] * invent_runways_stocks['MI_high'] # High-estimate stocks
 invent_runways_stocks =                invent_runways_stocks.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Region_widths', 'Region_MI'])
 invent_runways_stocks['Area_low'] =    invent_runways_stocks['Area'] # Dummy column
@@ -210,8 +212,8 @@ invent_other_trans['Area'] =        0
 invent_other_trans['Area_low'] =    0
 invent_other_trans['Area_high'] =   0
 invent_other_trans =                pd.merge(invent_other_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
-invent_other_trans['Stocks'] =      invent_other_trans['FU'] * invent_other_trans['MI'] # Calculate material stocks per infrastructure type; stocks unit = kg
-invent_other_trans['Stocks_low'] =  invent_other_trans['FU'] * invent_other_trans['MI_low'] # Low-estimate stocks
+invent_other_trans['Stocks'] =      invent_other_trans['FU'] * invent_other_trans['MI']      # Calculate material stocks per infrastructure type; stocks unit = metric tons
+invent_other_trans['Stocks_low'] =  invent_other_trans['FU'] * invent_other_trans['MI_low']  # Low-estimate stocks
 invent_other_trans['Stocks_high'] = invent_other_trans['FU'] * invent_other_trans['MI_high'] # High-estimate stocks
 invent_other_trans =                invent_other_trans.drop(columns = ['MI', 'MI_low', 'MI_high', 'Width', 'Width_low', 'Width_high', 'Region_widths', 'Region_MI'])
 
@@ -224,7 +226,7 @@ print(f"Total stocks in railway (2024): {invent_OSM_stocks[invent_OSM_stocks['Ty
 print(f"Total stocks in runways (2024): {invent_runways_stocks['Stocks'].sum() / 10**9:.2f} [{invent_runways_stocks['Stocks_low'].sum() / 10**9:.2f}-{invent_runways_stocks['Stocks_high'].sum() / 10**9:.2f}] Gt")
 print(f"Total stocks in other infra (2024): {invent_other_trans['Stocks'].sum() / 10**9:.2f} [{invent_other_trans['Stocks_low'].sum() / 10**9:.2f}-{invent_other_trans['Stocks_high'].sum() / 10**9:.2f}] Gt")
 
-#%%% Scenario stocks
+#%%% Stock scenarios
 
 #%%%% Background scenario
 
@@ -232,11 +234,13 @@ from sklearn.preprocessing import PolynomialFeatures
 from sklearn.linear_model import LinearRegression
 
 def extrapolate_vkm(df, years_to_extend, start_year=2025, end_year=2050, degree=2):
+    
     filtered_df = df[(df['Year'] >= start_year) & (df['Year'] <= end_year)]
     grouped = filtered_df.groupby(['OECD_ITF', 'Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario'])
     extended_rows = []
 
     for name, group in grouped:
+        
         x = group['Year'].values.reshape(-1, 1)
         y = group['Vkm'].values
 
@@ -252,6 +256,7 @@ def extrapolate_vkm(df, years_to_extend, start_year=2025, end_year=2050, degree=
         vkm_min_threshold = 0.25 * vkm_2050  
 
         if new_vkm[-1] < vkm_min_threshold: # Check for VKM in 2060: if less than 25% of 2050 values, set minimum value to 25% of 2050 and interpolate to that value
+        
             vkm_target = vkm_min_threshold
             
             for j, (inter_year, _) in enumerate(zip(years_to_extend, new_vkm)): # Linear interpolation from 2050 to 2060
@@ -291,6 +296,7 @@ def filter_input_vkm(input_vkm_ext, criteria): # Filter OECD-ITF data based on d
 aggregated_values = {} # Derive forecast data proxies by aggregating filtered OECD-ITF data per region and criteria
 
 for _, row in input_vkm_proxy.iterrows():
+    
     type_ = row['Type']
     criteria = parse_criteria(row)
     filtered_vkm = filter_input_vkm(input_vkm_ext, criteria)
@@ -312,8 +318,9 @@ ratios_list = []
 grouped_2024 = data_2024.groupby(['ISO3_CODE', 'Type', 'Material'])
 
 for name, group in grouped_2024: # Calculate ratios for each combination of ISO3_CODE, Type, Material
+
     iso3_code, type_, material = name
-    vkm_2024 = group['Vkm'].values[0]  # Vkm for 2024
+    vkm_2024 = group['Vkm'].values[0] # Vkm for 2024
     ratios_list.append({
         'ISO3_CODE':         iso3_code,
         'Type':              type_,
@@ -534,7 +541,6 @@ for region in vkm_sc_2060['OECD_ITF'].unique(): # Adjust road share accordingly,
 
     if region == rail_share_target_region: 
         continue
-    
     road_perc = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'road')]['2060_vkm_perc'].values[0]
     rail_diff = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'rail')]['2060_vkm_perc'].values[0] - target_rail_share
     vkm_sc_2060.loc[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'road'), 'modified_vkm_perc'] = road_perc + rail_diff
@@ -555,11 +561,9 @@ groups = {'road':  ['Passenger Cars', '2&3Ws', 'Road tractors', 'LCVs', 'Lorries
           'other': ['Airplanes']}
 
 def assign_group(vehicle_type):
-    
     for group, types in groups.items():
         if vehicle_type in types:
             return group
-        
     return 'NA'
 
 vkm_shares_type_2060['Type_main'] = vkm_shares_type_2060['Vehicle_type'].apply(assign_group)
@@ -598,6 +602,7 @@ def filter_input_vkm_sc (input_vkm_sc, criteria): # Filter OECD-ITF data based o
 aggregated_values = {} # Derive forecast data proxies by aggregating filtered OECD-ITF data per region and criteria
 
 for _, row in input_vkm_proxy.iterrows():
+    
     type_ = row['Type']
     criteria = parse_criteria(row)
     filtered_vkm = filter_input_vkm_sc(input_vkm_sc, criteria)
@@ -652,7 +657,7 @@ vkm_sc[year_columns] = vkm_sc[year_columns].apply(pd.to_numeric, errors='coerce'
 vkm_sc = vkm_sc.set_index(['OECD_ITF', 'Type_main']).interpolate(axis=1).reset_index()
 vkm_sc.drop(columns=['2060_sc_2060'], inplace=True)
 
-#%%%%%%% Calculation of convergence scenarios
+#%%%%%% Calculation of convergence scenarios
 
 stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target]
 
@@ -663,6 +668,7 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
         locals()[f'stocks_forecast_ScP{i+1}'] = stocks_forecast.copy()
         
     elif parameter_value in ['P2', 'P3']:
+        
         stocks_Sc_target_list = globals()[f'stocks_ScP{int(parameter_value[-1])}_target']
         merged_df = pd.merge(stocks_forecast,
                               stocks_Sc_target_list[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2060_sc']],
@@ -673,6 +679,7 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
         locals()[f'stocks_forecast_ScP{i+1}'] = merged_df
         
         for year in range(2026, 2060):
+            
             alpha = (year - 2025) / (2060 - 2025)
             merged_df[str(year)] = merged_df['2025'] + (merged_df['2060'] - merged_df['2025']) * (np.exp(alpha) - 1) / (np.exp(1) - 1) # Exponential interpolation
             # merged_df[str(year)] = merged_df['2025'] + (merged_df['2060'] - merged_df['2025']) * expit(9 * (alpha - 0.5)) # Sigmoid interpolation (logarithmic)
@@ -690,20 +697,23 @@ for key, df in stocks_forecast_dict.items():
 def scenario_process_P4 (stocks_forecast_df, param_value):
     
     if param_value == 'P4':
+
         for type_name in ['road_parking_building', 'road_parking_surface']:
+            
             halved_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] == type_name, '2060'] * 0.5
-            min_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] == type_name, '2025']
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == type_name, '2060'] = np.maximum(halved_2060, min_2060)
+            min_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] ==    type_name, '2025']
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] ==               type_name, '2060'] = np.maximum(halved_2060, min_2060)
 
         for year in range(2026, 2060):
+            
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', str(year)] = np.nan
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', str(year)] = np.nan
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface',  str(year)] = np.nan
             
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2025':'2060'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
 
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2025':'2060'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2050
         
     return stocks_forecast_df    
     
@@ -719,21 +729,22 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
 def scenario_process_P5(stocks_forecast_df, param_value):
 
     if param_value == 'P5':
-        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2060'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2025'] # Set 2060 values to 2024 values for 'road_fuel_station' (assumes to further increase)
         
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2060'] = \
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2025'] # Set 2060 values to 2024 values for 'road_fuel_station' (assumes to further increase)
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', '2060'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', '2060'] * 10 # Multiply 2060 values by facto 10 for 'road_charging_station'
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', '2060'] * 10 # Multiply 2060 values by facto 10 for 'road_charging_station'
         
         for year in range(2026, 2060):
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', str(year)] = np.nan
+            
+            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station',     str(year)] = np.nan
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', str(year)] = np.nan
             
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2025':'2060'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2060
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_fuel_station', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2060
 
         stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', '2025':'2060'] = \
-            stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2060
+        stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_charging_station', '2025':'2060'].interpolate(axis=1) # Linearlly interpolate between 2024 and 2060
         
     return stocks_forecast_df
 
@@ -759,7 +770,7 @@ stocks_forecast_dict = {key: transform_df(df) for key, df in stocks_forecast_dic
 def calc_flows_exp(df_dict): 
     
     for key, df in df_dict.items():
-        
+
         df = df.sort_values(by=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'])
         df = df.reset_index(drop=True)
         
@@ -789,6 +800,7 @@ wc_LT_lc = 12 # 'Standard' wearing course lifetime based on average maintenance 
 wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
 
 def gradual_increase(year, start_year=2026, end_year=2030, max_increase=1.5): # Set year (end_year) for when increase in lifetimes is to be reached
+
     if year < start_year:
         return 1
     
@@ -834,6 +846,7 @@ def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculation 
     return df_result
 
 for key in stocks_forecast_dict: # Adapt function depending on Parameter_no in input_para
+
     scenario_suffix = key.split('_')[-1]
     scenario_column = f'{scenario_suffix}'
     
@@ -843,13 +856,16 @@ for key in stocks_forecast_dict: # Adapt function depending on Parameter_no in i
     df_after_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] > 2025]
     
     if input_para.loc[input_para['Parameter_no'] == 'C4', scenario_column].values[0] == 'P1':
+        
         input_lt_to_use_before = input_LT
         wc_LT_lc_to_use_before = wc_LT_lc
         wc_LT_hc_to_use_before = wc_LT_hc
 
         result_before_2026 = calc_flows_maint(df_before_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
         result_after_2026 = calc_flows_maint(df_after_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
+        
     else:
+        
         input_lt_to_use_before = input_LT.copy()
         wc_LT_lc_to_use_before = wc_LT_lc
         wc_LT_hc_to_use_before = wc_LT_hc
@@ -857,12 +873,16 @@ for key in stocks_forecast_dict: # Adapt function depending on Parameter_no in i
         result_before_2026 = calc_flows_maint(df_before_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
         
         result_after_2026_list = []
+        
         for year, group in df_after_2026.groupby('Year'):
+            
             increase_factor = gradual_increase(year)
             input_lt_to_use_year = input_LT.copy()
             input_lt_to_use_year.loc[input_lt_to_use_year['Material'] == 'asphalt', 'LT'] *= increase_factor
+            
             wc_LT_lc_to_use_year = wc_LT_lc * increase_factor
             wc_LT_hc_to_use_year = wc_LT_hc * increase_factor
+            
             result_year = calc_flows_maint(group, wc_ratio, wc_LT_lc_to_use_year, wc_LT_hc_to_use_year, input_lt_to_use_year)
             result_after_2026_list.append(result_year)
 
@@ -908,15 +928,15 @@ stocks_forecast_comb_ssp = stocks_forecast_comb.copy()
 
 stocks_forecast_comb_ssp['ISO3_CODE'] = stocks_forecast_comb_ssp['ISO3_CODE'].map(map_regions)
 stocks_forecast_comb_ssp = stocks_forecast_comb_ssp.merge(corresp_regions_MESSAGE, on='ISO3_CODE', how='left')
-stocks_forecast_comb_ssp = stocks_forecast_comb_ssp.groupby(['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year', 'Scenario']).agg({'Area':        'sum',
-                                                                                                                                  'FU':          'sum',
-                                                                                                                                  'Stocks':      'sum',
-                                                                                                                                  'Flows_maint': 'sum', 
-                                                                                                                                  'Flows_exp':   'sum', 
-                                                                                                                                  'Flows_total': 'sum'}).reset_index()
+stocks_forecast_comb_ssp = stocks_forecast_comb_ssp.groupby(['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year', 'Scenario']).agg({'Area':        'sum', # Unit: square meters/yr
+                                                                                                                                  'FU':          'sum', # Unit: 
+                                                                                                                                  'Stocks':      'sum', # Unit: metric tons
+                                                                                                                                  'Flows_maint': 'sum', # Unit: metric tons/yr
+                                                                                                                                  'Flows_exp':   'sum', # Unit: metric tons/yr
+                                                                                                                                  'Flows_total': 'sum'}).reset_index() 
 
 stocks_forecast_comb_ssp.to_parquet('output/data/stocks_forecast_comb_ssp.parquet', index=False)
-stocks_forecast_comb_ssp = pd.read_parquet('output/data/stocks_forecast_comb_ssp.parquet')
+stocks_forecast_comb_ssp = pd.read_parquet('output/data/stocks_forecast_comb_ssp.parquet') 
 
 #%%%% MESSAGEix-Materials
 # Further aggregation to generate input for MESSAGEix-Materials where embodied energy and emissions are calculated
@@ -964,20 +984,32 @@ stocks_forecast_MESSAGE = stocks_forecast_MESSAGE[stocks_forecast_MESSAGE['Varia
 
 stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.sort_values(by=['Model', 'Scenario', 'Sensitivity', 'Region', 'Variable', 'Unit'], ascending=[True, True, False, True, True, True])  
 
-stocks_forecast_MESSAGE.to_csv('output/data/stocks_forecast_MESSAGE.csv', index=False)
+year_columns = [col for col in stocks_forecast_MESSAGE.columns if isinstance(col, int)]
+
+def convert_row(row):
+    
+    if row['Unit'] == 'bn m2/yr':
+        row[year_columns] = row[year_columns] / 10**9 # Convert m2/yr to bn m2/yr
+    elif row['Unit'] == 'Mt/yr':
+        row[year_columns] = row[year_columns] / 10**6 # Convert t/yr to Mt/yr
+    return row
+
+stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.apply(convert_row, axis=1)
+
+stocks_forecast_MESSAGE.to_csv('output/data/stocks_forecast_MESSAGE.csv', index=False) # Unit: Mt/yr and bn m2/yr
 
 #%% Analysis
 
 #%%% Data filter
 
-# Scenario-specific filter
-# zfilt = aggr_stocks_forecast_ScP1[aggr_stocks_forecast_ScP1['Type_pub'] == 'Motorways']
-# zfilt = zfilt[zfilt['ISO3_CODE'] == 'USA']
-# zfilt = zfilt[zfilt['Material'] == 'aggregates']
-# zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
+# # Scenario-specific filter
+# zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
+# zfilt = zfilt[zfilt['ISO3_CODE'] == 'R12_CHN']
 # zfilt = zfilt[zfilt['Sensit'] == 'mean']
+# zfilt = zfilt[zfilt['Year'] == 2020]
+# zfilt = zfilt[zfilt['Material'] == 'asphalt']
 
-# Scneario comparison filter
+# # Scneario comparison filter
 # zfilt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'road_motorway']
 # zfilt = zfilt[zfilt['ISO3_CODE'] == 'USA']
 # zfilt = zfilt[zfilt['Material'] == 'aggregates']
@@ -1193,9 +1225,14 @@ ord_ssp = [ 'R12_NAM',
             'R12_PAO', 
             'R12_RCPA']
 
-#%%%% Material stocks
+# Additional figure settings
 
 select_sensit = 'low' # Select sensitivity: low, mean, high
+
+fig_width = 10
+fig_height = 6
+
+#%%%% Material stocks
 
 #%%%%% Total stocks
 
@@ -1205,10 +1242,12 @@ scenarios_overview_stocks = scenarios_overview_stocks.groupby(['Scenario', 'Sens
 scenarios_overview_stocks = scenarios_overview_stocks.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
 
 pivot_df = scenarios_overview_stocks.copy()
-pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df = pivot_df[~pivot_df['Year'].isin([2020, 2021, 2022, 2023])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
 pivot_df['Stocks'] = pivot_df['Stocks'] / 1e9
+
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in pivot_df['Scenario'].unique():
     scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
@@ -1238,14 +1277,14 @@ for sensit in sensit_levels:
     df_dict[sensit] = df
 
 for key in df_dict.keys():
-    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin(['2022', '2023'])]
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
 
 merged_df = df_dict['mean'].copy()
 for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
     merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
     merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
 
-plt.figure(figsize=(10, 6))
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
     mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
@@ -1281,10 +1320,12 @@ scenarios_overview_stocks_roads = scenarios_overview_stocks_roads.groupby(['Scen
 scenarios_overview_stocks_roads = scenarios_overview_stocks_roads.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
 
 pivot_df = scenarios_overview_stocks_roads.copy()
-pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df = pivot_df[~pivot_df['Year'].isin([2020, 2021, 2022, 2023])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
 pivot_df['Stocks'] = pivot_df['Stocks'] / 1e9
+
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in pivot_df['Scenario'].unique():
     scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
@@ -1309,10 +1350,12 @@ scenarios_overview_stocks_rail = scenarios_overview_stocks_rail.groupby(['Scenar
 scenarios_overview_stocks_rail = scenarios_overview_stocks_rail.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
 
 pivot_df = scenarios_overview_stocks_rail.copy()
-pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df = pivot_df[~pivot_df['Year'].isin([2020, 2021, 2022, 2023])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Stocks')
 pivot_df['Stocks'] = pivot_df['Stocks'] / 1e9
+
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in pivot_df['Scenario'].unique():
     scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
@@ -1338,10 +1381,12 @@ scenarios_overview_flows = scenarios_overview_flows.groupby(['Scenario', 'Sensit
 scenarios_overview_flows = scenarios_overview_flows.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_total').reset_index()
 
 pivot_df = scenarios_overview_flows.copy()
-pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df = pivot_df[~pivot_df['Year'].isin([2020, 2021, 2022, 2023])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
 pivot_df['Flows_total'] = pivot_df['Flows_total'] / 1e9
+
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in pivot_df['Scenario'].unique():
     scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
@@ -1365,10 +1410,12 @@ scenarios_overview_flows_exp = scenarios_overview_flows_exp.groupby(['Scenario',
 scenarios_overview_flows_exp = scenarios_overview_flows_exp.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_exp').reset_index()
 
 pivot_df = scenarios_overview_flows_exp.copy()
-pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df = pivot_df[~pivot_df['Year'].isin([2020, 2021, 2022, 2023])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
 pivot_df['Flows_total'] = pivot_df['Flows_total'] / 1e9
+
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in pivot_df['Scenario'].unique():
     scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
@@ -1392,10 +1439,12 @@ scenarios_overview_flows_maint = scenarios_overview_flows_maint.groupby(['Scenar
 scenarios_overview_flows_maint = scenarios_overview_flows_maint.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
 
 pivot_df = scenarios_overview_flows_maint.copy()
-pivot_df = pivot_df[~pivot_df['Year'].isin(['2022', '2023'])]
+pivot_df = pivot_df[~pivot_df['Year'].isin([2020, 2021, 2022, 2023])]
 pivot_df['Year'] = pivot_df['Year'].astype(int)
 pivot_df = pd.melt(pivot_df, id_vars=['Sensit', 'Year'], value_vars=['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'], var_name='Scenario', value_name='Flows_total')
 pivot_df['Flows_total'] = pivot_df['Flows_total'] / 1e9
+
+plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in pivot_df['Scenario'].unique():
     scenario_data = pivot_df[pivot_df['Scenario'] == scenario]
@@ -1416,7 +1465,7 @@ plt.show()
 #%%%%% Stocks by material
 
 def aggr_stocks_global_mat(df):
-    global_mat_stocks = df[df['Year'] != '2023']
+    global_mat_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023])]
     global_mat_stocks = global_mat_stocks[global_mat_stocks['Sensit'] == 'mean']
     global_mat_stocks = global_mat_stocks.groupby(['Year', 'Material'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Material', aggfunc='sum', fill_value=0)
     global_mat_stocks = global_mat_stocks.reindex(columns=ord_mat)
@@ -1429,11 +1478,11 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
 
     col_mat_list = [col_mat[material] for material in materials]
 
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_material, labels=materials, colors=col_mat_list, alpha=0.8)
 
     plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.suptitle(df_name, fontsize=12, y=0.95)
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)  
     plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
@@ -1471,11 +1520,11 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
 
     col_typ_list = [col_typ[type_] for type_ in types]
 
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
 
     plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.suptitle(df_name, fontsize=12, y=0.95)
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14) 
     plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
@@ -1497,43 +1546,43 @@ for i in range(1, 7):
         
 # Aggregated (Error: values are doubled; quick-fixed with *0.5, however, not exactly doubled)
         
-def aggr_stocks_global_typ(df):
-    global_typ_stocks = df[df['Year'] != '2023']
-    global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
-    global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type_pub'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type_pub', aggfunc='sum', fill_value=0)
-    global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ_aggr)
-    return global_typ_stocks
+# def aggr_stocks_global_typ(df):
+#     global_typ_stocks = df[df['Year'] != '2023']
+#     global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
+#     global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type_pub'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type_pub', aggfunc='sum', fill_value=0)
+#     global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ_aggr)
+#     return global_typ_stocks
 
-def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ'):
-    years = global_typ_stocks.index
-    types = global_typ_stocks.columns
-    by_type = global_typ_stocks.T.values / 1e9  # Convert to Gt
+# def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ'):
+#     years = global_typ_stocks.index
+#     types = global_typ_stocks.columns
+#     by_type = global_typ_stocks.T.values / 1e9  # Convert to Gt
 
-    col_typ_list = [col_typ_aggr[type_] for type_ in types]
+#     col_typ_list = [col_typ_aggr[type_] for type_ in types]
 
-    plt.figure(figsize=(12, 8))
-    plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
+# plt.figure(figsize=(fig_width, fig_height))
+#     plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure')
-    plt.suptitle(df_name, fontsize=12, y=0.93)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14)  
-    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
-    plt.grid(True)
-    plt.ylim(0, 1100) 
+#     plt.title('Global mobility infrastructure')
+#     plt.suptitle(df_name, fontsize=12, y=0.95)
+#     plt.xlabel('Year', fontsize=14)
+#     plt.ylabel('Material stocks (Gt)', fontsize=14)  
+#     plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
+#     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
+#     plt.yticks(fontsize=12)
+#     plt.grid(True)
+#     plt.ylim(0, 1100) 
 
-    filename = os.path.join(output_folder, f"{df_name}_mat.svg")
-    plt.savefig(filename, format='svg', bbox_inches='tight')
-    plt.close()
+#     filename = os.path.join(output_folder, f"{df_name}_typ.svg")
+#     plt.savefig(filename, format='svg', bbox_inches='tight')
+#     plt.close()
 
-for i in range(1, 7):
-    stocks_forecast_p = globals().get(f'aggr_stocks_forecast_ScP{i}', None)
+# for i in range(1, 7):
+#     stocks_forecast_p = globals().get(f'aggr_stocks_forecast_ScP{i}', None)
     
-    if stocks_forecast_p is not None:
-        global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
-        plot_stocks_global_typ(global_typ_stocks_p, f'aggr_stocks_forecast_ScP{i}')
+#     if stocks_forecast_p is not None:
+#         global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
+#         plot_stocks_global_typ(global_typ_stocks_p, f'aggr_stocks_forecast_ScP{i}')
         
 
 #%%%%% Stocks by income region
@@ -1554,11 +1603,11 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
 
     col_inc_list = [col_inc[region_code] for region_code in income]
 
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_income, labels=income, colors=col_inc_list, alpha=0.8)
 
     plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.suptitle(df_name, fontsize=12, y=0.95)
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)
     plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
@@ -1598,11 +1647,11 @@ def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/fig
 
     col_ssp_list = [col_ssp[SSP_R12] for SSP_R12 in ssp]
 
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_ssp, labels=ssp, colors=col_ssp_list, alpha=0.8)
 
     plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.suptitle(df_name, fontsize=12, y=0.95)
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
@@ -1611,7 +1660,7 @@ def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/fig
     plt.grid(True)
     plt.ylim(0, 1100)
 
-    filename = os.path.join(output_folder, f"{df_name}_inc.svg")
+    filename = os.path.join(output_folder, f"{df_name}_ssp.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
     plt.close()
 
@@ -1631,14 +1680,14 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
 
     col_ssp_list = [col_ssp[SSP_R12] for SSP_R12 in ssp]
 
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(fig_width, fig_height))
     
     for i, ssp_region in enumerate(ssp):
         plt.plot(years, by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
         plt.scatter(years, by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
 
     plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.suptitle(df_name, fontsize=12, y=0.95)
     plt.xlabel('Year', fontsize=14)
     plt.ylabel('Material stocks (Gt)', fontsize=14)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
@@ -1669,22 +1718,22 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     if 2020 not in years:
         raise ValueError("The data does not contain values for the year 2020.")
 
-    idx_2020 = list(years).index(2020)
+    idx_2020 = list(years).index(2025)
     
     indexed_by_ssp = by_ssp / by_ssp[:, idx_2020][:, None]
 
     col_ssp_list = [col_ssp[SSP_R12] for SSP_R12 in ssp]
 
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(fig_width, fig_height))
     
     for i, ssp_region in enumerate(ssp):
         plt.plot(years, indexed_by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
         plt.scatter(years, indexed_by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
 
     plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.93)
+    plt.suptitle(df_name, fontsize=12, y=0.95)
     plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Indexed Material stocks (relative to 2020)', fontsize=14)
+    plt.ylabel('Indexed Material stocks (relative to 2025)', fontsize=14)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
     plt.yticks(fontsize=12)
