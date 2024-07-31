@@ -12,8 +12,10 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## Sheets for Benedikt (OSM Update)
 ## Replace dummy uncertainty inputs with actual inputs (-/+ for LT, min/max for MI)
-## Uncertainty: Widths: only means for now (currently only mean input provided to Benedikt) -> to be replaced with low, mean and high inputs
 ## Check literature on Asphalt recycling rates and possible substituting materials 
+## Why does North America stocks increase so significantly in Sc3 when railway stocks have such as low share overall globally? How are roads handled in this scenario?
+
+## Change values from float64 to float32/16 to make code significantly faster; also make string columns indexed to make faster
 
 # Scenarios
 
@@ -526,7 +528,7 @@ total_vkm['Type_main'] = 'total'
 total_vkm.columns = ['OECD_ITF', '2060_vkm', 'Type_main']
 vkm_sc_2060 = pd.concat([vkm_sc_2060, total_vkm], ignore_index=True)
 
-rail_share_target_region = 'EEA + Turkey' # Set target rail share region
+  rail_share_target_region = 'EEA + Turkey' # Set target rail share region
 
 vkm_sc_2060['total_vkm'] = vkm_sc_2060.groupby('OECD_ITF')['2060_vkm'].transform('sum') # Calculate percentage shares per type and region
 vkm_sc_2060['total_vkm'] = vkm_sc_2060['total_vkm'] / 2
@@ -936,7 +938,7 @@ stocks_forecast_comb_ssp = stocks_forecast_comb_ssp.groupby(['ISO3_CODE', 'Type'
                                                                                                                                   'Flows_total': 'sum'}).reset_index() 
 
 stocks_forecast_comb_ssp.to_parquet('output/data/stocks_forecast_comb_ssp.parquet', index=False)
-stocks_forecast_comb_ssp = pd.read_parquet('output/data/stocks_forecast_comb_ssp.parquet') 
+# stocks_forecast_comb_ssp = pd.read_parquet('output/data/stocks_forecast_comb_ssp.parquet') 
 
 #%%%% MESSAGEix-Materials
 # Further aggregation to generate input for MESSAGEix-Materials where embodied energy and emissions are calculated
@@ -948,16 +950,18 @@ map_types = dict(zip(corresp_types_MESSAGE['Type'], corresp_types_MESSAGE['Type_
 
 stocks_forecast_MESSAGE['Type'] = stocks_forecast_MESSAGE['Type'].map(map_types)
 stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.merge(corresp_types_MESSAGE, on='Type', how='left')
-stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.groupby(['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year', 'Scenario']).agg({'Flows_total': 'sum', 'Area': 'sum'}).reset_index()
+stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.groupby(['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year', 'Scenario']).agg({'Flows_total': 'sum', 'Flows_maint': 'sum', 'Area': 'sum'}).reset_index()
 
-stocks_forecast_MESSAGE = pd.melt(stocks_forecast_MESSAGE, id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year', 'Scenario'], value_vars=['Flows_total', 'Area'], var_name='Variable', value_name='Values')
+stocks_forecast_MESSAGE = pd.melt(stocks_forecast_MESSAGE, id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year', 'Scenario'], value_vars=['Flows_total', 'Flows_maint', 'Area'], var_name='Variable', value_name='Values')
 
-stocks_forecast_MESSAGE['Unit'] = stocks_forecast_MESSAGE['Variable'].apply(lambda x: 'Mt/yr' if x == 'Flows_total' else 'bn m2/yr')
+stocks_forecast_MESSAGE['Unit'] = stocks_forecast_MESSAGE['Variable'].apply(lambda x: 'Mt/yr' if x in ['Flows_total', 'Flows_maint'] else 'bn m2/yr')
 
 def MESSAGE_string(row):
-    if row['Unit'] == 'Mt/yr':
+    if row['Variable'] == 'Flows_total':
         return f"Material Demand|Infrastructure|{row['Type']}|{row['Material'].capitalize()}"
-    elif row['Unit'] == 'bn m2/yr':
+    elif row['Variable'] == 'Flows_maint':
+        return f"Material Release|Infrastructure|{row['Type']}|{row['Material'].capitalize()}"
+    elif row['Variable'] == 'Area':
         return f"Infrastructure|{row['Type']}|Area"
     return row['Variable']
 
@@ -987,7 +991,6 @@ stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.sort_values(by=['Model', 'Scen
 year_columns = [col for col in stocks_forecast_MESSAGE.columns if isinstance(col, int)]
 
 def convert_row(row):
-    
     if row['Unit'] == 'bn m2/yr':
         row[year_columns] = row[year_columns] / 10**9 # Convert m2/yr to bn m2/yr
     elif row['Unit'] == 'Mt/yr':
