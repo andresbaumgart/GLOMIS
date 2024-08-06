@@ -8,21 +8,23 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-## Why does North America stocks increase so significantly in Sc3 when railway stocks have such as low share overall globally? How are roads handled in this scenario?
-### USA has an extremely low rail share in 2025, however, transport is also increasingly rapidly: add delay: infrastructure doesn't directly follow vkm increase
-
 # Scenarios
 
 ## Sc3: Currently, only stocks can be modified because no country-level traffic data is available (no modification of actual country-level traffic)
 ## Sc3: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
 ## Sc3: No creation of subways where there have been none before?
 ## Sc3: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1)
+## Sc4: Insert assumption regarding construction delay (set target value to certain percentage: assumption that only XX% of roads are constructed by that time)
 
-## Sc4: Improve road maintenance data: more technical aspects? Addition of new materials (polymers?) – reflect in MI: change material composition of annual additions based on literature on life-extending construction
+
+## Sc4: Add lifetime assumption (LT % increased must be reflected in vkm reduced: less road wear)
 
 ## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
 ## Sc5/6: Add delay to stagnation/demolition of fuel stations/parking surfaces?
 ## Sc5/6: Identify proper MI values for parking_underground, gas station building, etc.
+
+## ScX: Add scenario where traffic volume is reduced and consequently lifetimes increased (less wear) > requires country-level vkm data?
+
 
 #%% Packages
 
@@ -550,6 +552,7 @@ for region in vkm_sc_2060['OECD_ITF'].unique(): # Adjust road share accordingly,
 
     if region == rail_share_target_region: 
         continue
+    
     road_perc = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'road')]['2060_vkm_perc'].values[0]
     rail_diff = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'rail')]['2060_vkm_perc'].values[0] - target_rail_share
     vkm_sc_2060.loc[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'road'), 'modified_vkm_perc'] = road_perc + rail_diff
@@ -570,6 +573,7 @@ groups = {'road':  ['Passenger Cars', '2&3Ws', 'Road tractors', 'LCVs', 'Lorries
           'other': ['Airplanes']}
 
 def assign_group(vehicle_type):
+    
     for group, types in groups.items():
         if vehicle_type in types:
             return group
@@ -592,6 +596,7 @@ input_vkm_sc = input_vkm_sc.dropna(subset=['Vehicle_type'])
 # Calculate FU/Area/Stocks using per-vkm intensity from backgrounds scenario calculation
 
 def parse_criteria(row): # Define OECD-ITF indicator combinations per infrastructure type
+
     criteria = {}
     
     for col in ['Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario']:
@@ -674,6 +679,7 @@ vkm_sc_change['Change_2025_2060'] = vkm_sc_change['2060'] / vkm_sc_change['2025'
 stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target]
 
 for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']):
+    
     parameter_value = input_para.loc[input_para['Parameter_no'] == 'C1', scenario_col].iloc[0]
     
     if parameter_value == 'P1': 
@@ -828,6 +834,7 @@ list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge',
 list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt', 'road_parking_surface']
 
 def calc_flows_maint(df, wc_ratio, wc_LT_lc, wc_LT_hc, input_LT): # Calculation of maintenance flows
+
     df['Year'] = df['Year'].astype(int)
     
     # Local class
@@ -976,6 +983,7 @@ stocks_forecast_MESSAGE = pd.melt(stocks_forecast_MESSAGE, id_vars=['ISO3_CODE',
 stocks_forecast_MESSAGE['Unit'] = stocks_forecast_MESSAGE['Variable'].apply(lambda x: 'Mt/yr' if x in ['Flows_total', 'Flows_maint'] else 'bn m2/yr')
 
 def MESSAGE_string(row):
+    
     if row['Variable'] == 'Flows_total':
         return f"Material Demand|Infrastructure|{row['Type']}|{row['Material'].capitalize()}"
     elif row['Variable'] == 'Flows_maint':
@@ -1010,6 +1018,7 @@ stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.sort_values(by=['Model', 'Scen
 year_columns = [col for col in stocks_forecast_MESSAGE.columns if isinstance(col, int)]
 
 def convert_row(row):
+    
     if row['Unit'] == 'bn m2/yr':
         row[year_columns] = row[year_columns] / 10**9 # Convert m2/yr to bn m2/yr
     elif row['Unit'] == 'Mt/yr':
@@ -1356,6 +1365,7 @@ sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
+    
     df = stocks_forecast_comb.copy()
     df = df[df['Sensit'] == sensit]
 #   df = df[df['ISO3_CODE'] == "USA"] # Country filter
@@ -1368,13 +1378,16 @@ for key in df_dict.keys():
     df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
 
 merged_df = df_dict['mean'].copy()
+
 for scenario in scenarios_to_plot:
+    
     merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
     merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
 
 plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in scenarios_to_plot:
+    
     mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
     low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
     high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
@@ -1406,6 +1419,7 @@ sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
+    
     df = stocks_forecast_comb.copy()
     df = df[df['Sensit'] == sensit]
     df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_total'].sum().reset_index()
@@ -1416,13 +1430,16 @@ for key in df_dict.keys():
     df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
 
 merged_df = df_dict['mean'].copy()
+
 for scenario in scenarios_to_plot:
+    
     merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
     merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
 
 plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in scenarios_to_plot:
+    
     mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
     low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
     high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
@@ -1453,6 +1470,7 @@ sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
+    
     df = stocks_forecast_comb.copy()
     df = df[df['Sensit'] == sensit]
     df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_exp'].sum().reset_index()
@@ -1463,13 +1481,16 @@ for key in df_dict.keys():
     df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
 
 merged_df = df_dict['mean'].copy()
+
 for scenario in scenarios_to_plot:
+    
     merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
     merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
 
 plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in scenarios_to_plot:
+    
     mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
     low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
     high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
@@ -1500,6 +1521,7 @@ sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
+    
     df = stocks_forecast_comb.copy()
     df = df[df['Sensit'] == sensit]
     df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
@@ -1510,13 +1532,16 @@ for key in df_dict.keys():
     df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
 
 merged_df = df_dict['mean'].copy()
+
 for scenario in scenarios_to_plot:
+    
     merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
     merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
 
 plt.figure(figsize=(fig_width, fig_height))
 
 for scenario in scenarios_to_plot:
+    
     mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
     low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
     high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
@@ -1545,6 +1570,7 @@ plt.show()
 #%%%%% Stocks by material
 
 def aggr_stocks_global_mat(df):
+    
     global_mat_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023])]
     global_mat_stocks = global_mat_stocks[global_mat_stocks['Sensit'] == 'mean']
     global_mat_stocks = global_mat_stocks.groupby(['Year', 'Material'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Material', aggfunc='sum', fill_value=0)
@@ -1552,6 +1578,7 @@ def aggr_stocks_global_mat(df):
     return global_mat_stocks
 
 def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/figures/stocks_mat'):
+    
     years = global_mat_stocks.index
     materials = global_mat_stocks.columns
     by_material = global_mat_stocks.T.values / 1e9  # Convert to Gt
@@ -1576,16 +1603,19 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None:
+        
         global_mat_stocks_p = aggr_stocks_global_mat(stocks_forecast_p)
         plot_stocks_global_mat(global_mat_stocks_p, scenario_name)
         
 #%%%%% Stocks by infrastructure type               
         
 def aggr_stocks_global_typ(df):
+    
     global_typ_stocks = df[df['Year'] != '2023']
     global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
     global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type', aggfunc='sum', fill_value=0)
@@ -1593,6 +1623,7 @@ def aggr_stocks_global_typ(df):
     return global_typ_stocks
 
 def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ'):
+    
     years = global_typ_stocks.index
     types = global_typ_stocks.columns
     by_type = global_typ_stocks.T.values
@@ -1617,16 +1648,19 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None:
+        
         global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
         plot_stocks_global_typ(global_typ_stocks_p, scenario_name) 
         
 # Filter
 
 def aggr_stocks_global_typ(df):
+    
     global_typ_stocks = df[df['ISO3_CODE'] == 'CAN']
     global_typ_stocks = df[df['Year'] != '2023']
     global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
@@ -1635,6 +1669,7 @@ def aggr_stocks_global_typ(df):
     return global_typ_stocks
 
 def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ/filter'):
+    
     years = global_typ_stocks.index
     types = global_typ_stocks.columns
     by_type = global_typ_stocks.T.values
@@ -1659,16 +1694,19 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None:
+        
         global_typ_stocks_p = aggr_stocks_global_typ(stocks_forecast_p)
         plot_stocks_global_typ(global_typ_stocks_p, scenario_name) 
         
 #%%%%% Stocks by income region
 
 def aggr_stocks_global_inc(df):
+    
     global_inc_stocks = df[df['Year'] != '2023']
     global_inc_stocks = global_inc_stocks[global_inc_stocks['Sensit'] == 'mean']
     global_inc_stocks = pd.merge(global_inc_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
@@ -1678,6 +1716,7 @@ def aggr_stocks_global_inc(df):
     return global_inc_stocks
 
 def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/figures/stocks_inc'):
+    
     years = global_inc_stocks.index
     income = global_inc_stocks.columns
     by_income = global_inc_stocks.T.values
@@ -1702,10 +1741,12 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None:
+        
         global_inc_stocks_p = aggr_stocks_global_inc(stocks_forecast_p)
         plot_stocks_global_inc(global_inc_stocks_p, scenario_name)
         
@@ -1713,6 +1754,7 @@ for scenario_suffix in scenarios_to_plot:
 #%%%%%% Stacked
 
 def aggr_stocks_global_ssp(df):
+    
     global_ssp_stocks = df[df['Year'] != '2023']
     global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
     global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
@@ -1722,6 +1764,7 @@ def aggr_stocks_global_ssp(df):
     return global_ssp_stocks
 
 def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp'):
+    
     years = global_ssp_stocks.index
     ssp = global_ssp_stocks.columns
     by_ssp = global_ssp_stocks.T.values
@@ -1746,16 +1789,19 @@ def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/fig
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None:
+        
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp(global_ssp_stocks_p, scenario_name)
           
 #%%%%%% Line chart
 
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line'):
+    
     years = global_ssp_stocks.index
     ssp = global_ssp_stocks.columns
     by_ssp = global_ssp_stocks.T.values
@@ -1765,6 +1811,7 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.figure(figsize=(fig_width, fig_height))
     
     for i, ssp_region in enumerate(ssp):
+        
         plt.plot(years, by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
         plt.scatter(years, by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
 
@@ -1783,16 +1830,19 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None: 
+        
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp_line(global_ssp_stocks_p, scenario_name)
              
 #%%%%%% Line chart (indexed)  
         
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line_index'):
+    
     years = global_ssp_stocks.index
     ssp = global_ssp_stocks.columns
     by_ssp = global_ssp_stocks.T.values
@@ -1810,6 +1860,7 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.figure(figsize=(fig_width, fig_height))
     
     for i, ssp_region in enumerate(ssp):
+        
         plt.plot(years, indexed_by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
         plt.scatter(years, indexed_by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
 
@@ -1827,10 +1878,12 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.close()
 
 for scenario_suffix in scenarios_to_plot:
+    
     scenario_name = f'stocks_forecast_{scenario_suffix}'
     stocks_forecast_p = globals().get(scenario_name, None)
     
     if stocks_forecast_p is not None:
+        
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp_line(global_ssp_stocks_p, scenario_name)
                 
