@@ -16,7 +16,6 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Sc3: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1)
 ## Sc4: Insert assumption regarding construction delay (set target value to certain percentage: assumption that only XX% of roads are constructed by that time)
 
-
 ## Sc4: Add lifetime assumption (LT % increased must be reflected in vkm reduced: less road wear)
 
 ## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
@@ -76,8 +75,8 @@ input_widths_high = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.x
 input_widths_high = input_widths_high[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'Width_high'}).rename(columns={'Region': 'Region_widths'}).drop(columns=['Material'])
 input_widths =      pd.merge(pd.merge(input_widths, input_widths_low, on=['Region_widths', 'Type'], how='inner'), input_widths_high, on=['Region_widths', 'Type'], how='inner')
 
-input_widths['Width_low'] = input_widths[['Width_low', 'Width']].apply(lambda row: max(row['Width_low'], 0.75 * row['Width']), axis=1) # Lower limit to uncertainty: 75% of mean
-input_widths['Width_high'] = input_widths[['Width_high', 'Width']].apply(lambda row: min(row['Width_high'], 1.15 * row['Width']), axis=1) # Upper limit to uncertainty: 125% of mean
+input_widths['Width_low'] = input_widths[['Width_low', 'Width']].apply(lambda row: max(row['Width_low'], 0.5 * row['Width']), axis=1) # Lower limit to uncertainty: 75% of mean
+input_widths['Width_high'] = input_widths[['Width_high', 'Width']].apply(lambda row: min(row['Width_high'], 1.5 * row['Width']), axis=1) # Upper limit to uncertainty: 125% of mean
 input_widths = input_widths.assign(**{col: input_widths[col].astype('float32') for col in input_widths.select_dtypes(include=['float64']).columns})
 
 #%%% Additional data inputs 
@@ -348,6 +347,8 @@ for name, group in grouped_2024: # Calculate ratios for each combination of ISO3
 ratios = pd.DataFrame(ratios_list)
 stocks_base_vkm_exp = pd.merge(stocks_base_vkm_exp, ratios, on=['ISO3_CODE', 'Type', 'Material'], how='left')
 
+stocks_base_vkm_exp_copy = stocks_base_vkm_exp.copy() # Create copy for scenarios
+
 stocks_base_vkm_exp['FU'] =          stocks_base_vkm_exp['Vkm'] * stocks_base_vkm_exp['FU_ratio']
 stocks_base_vkm_exp['Area'] =        stocks_base_vkm_exp['Vkm'] * stocks_base_vkm_exp['Area_ratio']
 stocks_base_vkm_exp['Area_low'] =    stocks_base_vkm_exp['Vkm'] * stocks_base_vkm_exp['Area_low_ratio']
@@ -422,7 +423,7 @@ vkm_ref = vkm_ref.assign(**{col: vkm_ref[col].astype('float32') for col in vkm_r
 
 #%%%% Prospective scenarios
 #%%%%% Stock-based scenarios
-#%%%%%% Decent stock level convergence
+#%%%%%% Decent stock convergence
 # Global convergence to decent stock levels (stock-driven)
 
 # Note: Current stock composition continued 
@@ -526,44 +527,44 @@ stocks_ScP2_target = pd.concat([stocks_ScP2_disaggr_mean, stocks_ScP2_disaggr_lo
 stocks_ScP2_target = stocks_ScP2_target.dropna(subset=['2060_sc'])
 stocks_ScP2_target = stocks_ScP2_target.assign(**{col: stocks_ScP2_target[col].astype('float32') for col in stocks_ScP2_target.select_dtypes(include=['float64']).columns})
 
-#%%%%%% Rail-based infrastructure
-# Global shift towards a rail-dominated modal split (vkm-driven)
+#%%%%%% Rail-based modal shift
+# Global shift of infrastructure towards a rail-dominated modal split (vkm-driven)
 
 # Modify vkm: Change shares of rail-based to certain percentage, simultaneously reduce road share by that percentage
 
-vkm_sc_2060 = vkm_ref.copy()
-vkm_sc_2060.rename(columns={'2060': '2060_vkm'}, inplace=True)
-vkm_sc_2060 = vkm_sc_2060[['OECD_ITF', 'Type_main', '2060_vkm']]
+vkm_sc_shift_2060 = vkm_ref.copy()
+vkm_sc_shift_2060.rename(columns={'2060': '2060_vkm'}, inplace=True)
+vkm_sc_shift_2060 = vkm_sc_shift_2060[['OECD_ITF', 'Type_main', '2060_vkm']]
 
-total_vkm = vkm_sc_2060.groupby('OECD_ITF')['2060_vkm'].sum().reset_index() # Calculate total Vkm for each region
+total_vkm = vkm_sc_shift_2060.groupby('OECD_ITF')['2060_vkm'].sum().reset_index() # Calculate total Vkm for each region
 total_vkm['Type_main'] = 'total'
 total_vkm.columns = ['OECD_ITF', '2060_vkm', 'Type_main']
-vkm_sc_2060 = pd.concat([vkm_sc_2060, total_vkm], ignore_index=True)
+vkm_sc_shift_2060 = pd.concat([vkm_sc_shift_2060, total_vkm], ignore_index=True)
 
 rail_share_target_region = 'EEA + Turkey' # Set target rail share region
 
-vkm_sc_2060['total_vkm'] = vkm_sc_2060.groupby('OECD_ITF')['2060_vkm'].transform('sum') # Calculate percentage shares per type and region
-vkm_sc_2060['total_vkm'] = vkm_sc_2060['total_vkm'] / 2
-vkm_sc_2060['2060_vkm_perc'] = (vkm_sc_2060['2060_vkm'] / vkm_sc_2060['total_vkm']) * 100
-vkm_sc_2060 = vkm_sc_2060[vkm_sc_2060['Type_main'] != 'total']
+vkm_sc_shift_2060['total_vkm'] = vkm_sc_shift_2060.groupby('OECD_ITF')['2060_vkm'].transform('sum') # Calculate percentage shares per type and region
+vkm_sc_shift_2060['total_vkm'] = vkm_sc_shift_2060['total_vkm'] / 2
+vkm_sc_shift_2060['2060_vkm_perc'] = (vkm_sc_shift_2060['2060_vkm'] / vkm_sc_shift_2060['total_vkm']) * 100
+vkm_sc_shift_2060 = vkm_sc_shift_2060[vkm_sc_shift_2060['Type_main'] != 'total']
  
-target_rail_share = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == rail_share_target_region) & (vkm_sc_2060['Type_main'] == 'rail')]['2060_vkm_perc'].values[0] # Overwrite rail share with highest countries rail share 
-vkm_sc_2060['modified_vkm_perc'] = vkm_sc_2060['2060_vkm_perc']
-vkm_sc_2060['modified_vkm_perc'] = vkm_sc_2060.apply(lambda row: target_rail_share if row['Type_main'] == 'rail' else row['modified_vkm_perc'], axis=1)
+target_rail_share = vkm_sc_shift_2060[(vkm_sc_shift_2060['OECD_ITF'] == rail_share_target_region) & (vkm_sc_shift_2060['Type_main'] == 'rail')]['2060_vkm_perc'].values[0] # Overwrite rail share with highest countries rail share 
+vkm_sc_shift_2060['modified_vkm_perc'] = vkm_sc_shift_2060['2060_vkm_perc']
+vkm_sc_shift_2060['modified_vkm_perc'] = vkm_sc_shift_2060.apply(lambda row: target_rail_share if row['Type_main'] == 'rail' else row['modified_vkm_perc'], axis=1)
 
-for region in vkm_sc_2060['OECD_ITF'].unique(): # Adjust road share accordingly, keeping 'other' unchanged: All regions have railway share according to target region and have their road share calculated accordingly
+for region in vkm_sc_shift_2060['OECD_ITF'].unique(): # Adjust road share accordingly, keeping 'other' unchanged: All regions have railway share according to target region and have their road share calculated accordingly
 
     if region == rail_share_target_region: 
         continue
     
-    road_perc = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'road')]['2060_vkm_perc'].values[0]
-    rail_diff = vkm_sc_2060[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'rail')]['2060_vkm_perc'].values[0] - target_rail_share
-    vkm_sc_2060.loc[(vkm_sc_2060['OECD_ITF'] == region) & (vkm_sc_2060['Type_main'] == 'road'), 'modified_vkm_perc'] = road_perc + rail_diff
+    road_perc = vkm_sc_shift_2060[(vkm_sc_shift_2060['OECD_ITF'] == region) & (vkm_sc_shift_2060['Type_main'] == 'road')]['2060_vkm_perc'].values[0]
+    rail_diff = vkm_sc_shift_2060[(vkm_sc_shift_2060['OECD_ITF'] == region) & (vkm_sc_shift_2060['Type_main'] == 'rail')]['2060_vkm_perc'].values[0] - target_rail_share
+    vkm_sc_shift_2060.loc[(vkm_sc_shift_2060['OECD_ITF'] == region) & (vkm_sc_shift_2060['Type_main'] == 'road'), 'modified_vkm_perc'] = road_perc + rail_diff
 
-vkm_sc_2060_clean = vkm_sc_2060.copy()
-vkm_sc_2060_clean['Vkm'] = (vkm_sc_2060_clean['total_vkm'] * vkm_sc_2060_clean['modified_vkm_perc']) / 100 # Recalculate Vkm based on modified shares
-vkm_sc_2060_clean = vkm_sc_2060_clean[['OECD_ITF', 'Type_main', 'Vkm']]
-vkm_sc_2060_clean['Year'] = '2060'
+vkm_sc_shift_2060_clean = vkm_sc_shift_2060.copy()
+vkm_sc_shift_2060_clean['Vkm'] = (vkm_sc_shift_2060_clean['total_vkm'] * vkm_sc_shift_2060_clean['modified_vkm_perc']) / 100 # Recalculate Vkm based on modified shares
+vkm_sc_shift_2060_clean = vkm_sc_shift_2060_clean[['OECD_ITF', 'Type_main', 'Vkm']]
+vkm_sc_shift_2060_clean['Year'] = '2060'
 
 # Calculate background scenario shares of each criteria Type in total road, rail and other vkm in 2060
 
@@ -589,12 +590,12 @@ vkm_shares_type_2060['Share'] = vkm_shares_type_2060['Vkm'] / vkm_shares_type_20
 
 # Multiply shares with total vkm in 2060 to derive disaggregated vkm values for 2060
 
-input_vkm_sc = pd.merge(vkm_sc_2060_clean, vkm_shares_type_2060[['OECD_ITF', 'Type_main', 'Vehicle_type', 'Share', 'Data', 'Scenario', 'Sector', 'Scope']], on=['OECD_ITF', 'Type_main'], how='left')
-input_vkm_sc['Disaggregated_Vkm'] = input_vkm_sc['Share'] * input_vkm_sc['Vkm']
-input_vkm_sc['Year'] = 2060
-input_vkm_sc = input_vkm_sc[['OECD_ITF', 'Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario', 'Year', 'Disaggregated_Vkm']]
-input_vkm_sc.rename(columns={'Disaggregated_Vkm': 'Vkm'}, inplace=True)
-input_vkm_sc = input_vkm_sc.dropna(subset=['Vehicle_type'])
+input_vkm_sc_shift = pd.merge(vkm_sc_shift_2060_clean, vkm_shares_type_2060[['OECD_ITF', 'Type_main', 'Vehicle_type', 'Share', 'Data', 'Scenario', 'Sector', 'Scope']], on=['OECD_ITF', 'Type_main'], how='left')
+input_vkm_sc_shift['Disaggregated_Vkm'] = input_vkm_sc_shift['Share'] * input_vkm_sc_shift['Vkm']
+input_vkm_sc_shift['Year'] = 2060
+input_vkm_sc_shift = input_vkm_sc_shift[['OECD_ITF', 'Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario', 'Year', 'Disaggregated_Vkm']]
+input_vkm_sc_shift.rename(columns={'Disaggregated_Vkm': 'Vkm'}, inplace=True)
+input_vkm_sc_shift = input_vkm_sc_shift.dropna(subset=['Vehicle_type'])
 
 # Calculate FU/Area/Stocks using per-vkm intensity from backgrounds scenario calculation
 
@@ -607,13 +608,13 @@ def parse_criteria(row): # Define OECD-ITF indicator combinations per infrastruc
         
     return criteria
 
-def filter_input_vkm_sc (input_vkm_sc, criteria): # Filter OECD-ITF data based on definitions above 
-    mask = pd.Series([True] * len(input_vkm_sc))
+def filter_input_vkm_sc_shift (input_vkm_sc_shift, criteria): # Filter OECD-ITF data based on definitions above 
+    mask = pd.Series([True] * len(input_vkm_sc_shift))
     
     for col, values in criteria.items():
-        mask &= input_vkm_sc[col].isin(values)
+        mask &= input_vkm_sc_shift[col].isin(values)
         
-    return input_vkm_sc[mask]
+    return input_vkm_sc_shift[mask]
 
 aggregated_values = {} # Derive forecast data proxies by aggregating filtered OECD-ITF data per region and criteria
 
@@ -621,7 +622,7 @@ for _, row in input_vkm_proxy.iterrows():
     
     type_ = row['Type']
     criteria = parse_criteria(row)
-    filtered_vkm = filter_input_vkm_sc(input_vkm_sc, criteria)
+    filtered_vkm = filter_input_vkm_sc_shift(input_vkm_sc_shift, criteria)
     aggregated = filtered_vkm.groupby(['Year', 'OECD_ITF'])['Vkm'].sum().reset_index()
     aggregated['Type'] = type_
     aggregated_values[type_] = aggregated
@@ -658,28 +659,86 @@ stocks_ScP3_target = stocks_ScP3_target.assign(**{col: stocks_ScP3_target[col].a
 
 # Calculate scenario vkm for road, rail, air for OECD-ITF regions linear interpolation, assumes that vkm shift occurs linearly (wheraas associated infrastructure changes non-linearlly)
     
-vkm_sc_2060_mod = vkm_sc_2060_clean.drop(columns='Year')
-vkm_sc_2060_mod.rename(columns={'Vkm': '2060'}, inplace=True)
-vkm_sc_2060_mod = vkm_sc_2060_mod[vkm_sc_2060_mod['Type_main'] != 'total']
+vkm_sc_shift_2060_mod = vkm_sc_shift_2060_clean.drop(columns='Year')
+vkm_sc_shift_2060_mod.rename(columns={'Vkm': '2060'}, inplace=True)
+vkm_sc_shift_2060_mod = vkm_sc_shift_2060_mod[vkm_sc_shift_2060_mod['Type_main'] != 'total']
 
-vkm_sc = pd.merge(vkm_ref, vkm_sc_2060_mod[['OECD_ITF', 'Type_main', '2060']], on=['OECD_ITF', 'Type_main'], suffixes=('', '_sc_2060'))
-vkm_sc['2060'] = vkm_sc['2060_sc_2060']
+vkm_sc_shift = pd.merge(vkm_ref, vkm_sc_shift_2060_mod[['OECD_ITF', 'Type_main', '2060']], on=['OECD_ITF', 'Type_main'], suffixes=('', '_sc_2060'))
+vkm_sc_shift['2060'] = vkm_sc_shift['2060_sc_2060']
 
 year_columns = [str(year) for year in range(2020, 2061)] # Creating a list of year columns
 
 for year in range(2021, 2060):
-    vkm_sc[str(year)] = np.nan
+    vkm_sc_shift[str(year)] = np.nan
  
-vkm_sc[year_columns] = vkm_sc[year_columns].apply(pd.to_numeric, errors='coerce')
-vkm_sc = vkm_sc.set_index(['OECD_ITF', 'Type_main']).interpolate(axis=1).reset_index()
-vkm_sc.drop(columns=['2060_sc_2060'], inplace=True)
+vkm_sc_shift[year_columns] = vkm_sc_shift[year_columns].apply(pd.to_numeric, errors='coerce')
+vkm_sc_shift = vkm_sc_shift.set_index(['OECD_ITF', 'Type_main']).interpolate(axis=1).reset_index()
+vkm_sc_shift.drop(columns=['2060_sc_2060'], inplace=True)
 
-vkm_sc_change = vkm_sc.copy()
-vkm_sc_change['Change_2025_2060'] = vkm_sc_change['2060'] / vkm_sc_change['2025']
+vkm_sc_shift_change = vkm_sc_shift.copy()
+vkm_sc_shift_change['Change_2025_2060'] = vkm_sc_shift_change['2060'] / vkm_sc_shift_change['2025']
 
-#%%%%%% Calculation of convergence scenarios
+#%%%%%% Reduced traffic volume
+# Reduction of traffic volume in 2060 by 2050 
 
-stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target]
+stocks_base_vkm_exp_reduct = stocks_base_vkm_exp_copy
+
+vkm_reduct = 0.25 # Percentage of VKM to be reduced by in 2060
+
+stocks_base_vkm_exp_reduct['FU'] =          stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['FU_ratio']
+stocks_base_vkm_exp_reduct['Area'] =        stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Area_ratio']
+stocks_base_vkm_exp_reduct['Area_low'] =    stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Area_low_ratio']
+stocks_base_vkm_exp_reduct['Area_high'] =   stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Area_high_ratio']
+stocks_base_vkm_exp_reduct['Stocks'] =      stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Stocks_ratio']
+stocks_base_vkm_exp_reduct['Stocks_low'] =  stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Stocks_low_ratio']
+stocks_base_vkm_exp_reduct['Stocks_high'] = stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Stocks_high_ratio']
+
+stocks_base_vkm_exp_reduct.drop(columns=['FU_ratio', 'Area_ratio', 'Area_low_ratio', 'Area_high_ratio', 'Stocks_ratio', 'Stocks_low_ratio', 'Stocks_high_ratio'], inplace=True)
+
+stocks_base_vkm_exp_reduct_mean = stocks_base_vkm_exp_reduct[['ISO3_CODE', 'Type', 'Material', 'Year', 'FU', 'Area', 'Stocks', 'Vkm']].assign(Sensit='mean').melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], value_vars=['FU', 'Area', 'Stocks', 'Vkm'], var_name='Variable', value_name='Value').pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Value', aggfunc='first')
+stocks_base_vkm_exp_reduct_low =  stocks_base_vkm_exp_reduct[['ISO3_CODE', 'Type', 'Material', 'Year', 'FU', 'Area_low', 'Stocks_low', 'Vkm']].rename(columns=lambda x: x.replace('_low', '')).assign(Sensit='low').melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], value_vars=['FU', 'Area', 'Stocks', 'Vkm'], var_name='Variable', value_name='Value').pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Value', aggfunc='first')
+stocks_base_vkm_exp_reduct_high = stocks_base_vkm_exp_reduct[['ISO3_CODE', 'Type', 'Material', 'Year', 'FU', 'Area_high', 'Stocks_high', 'Vkm']].rename(columns=lambda x: x.replace('_high', '')).assign(Sensit='high').melt(id_vars=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year'], value_vars=['FU', 'Area', 'Stocks', 'Vkm'], var_name='Variable', value_name='Value').pivot_table(index=['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable'], columns='Year', values='Value', aggfunc='first')
+
+stocks_base_vkm_exp_reduct_no_decr = pd.concat([stocks_base_vkm_exp_reduct_mean, stocks_base_vkm_exp_reduct_low, stocks_base_vkm_exp_reduct_high], axis=0).reset_index()
+stocks_base_vkm_exp_reduct_no_decr.rename(columns={col: str(col) for col in range(2020, 2061)}, inplace=True)
+    
+years = [str(year) for year in range(2020, 2061)]
+
+def enforce_non_decreasing(row): # Enforce non-decreasing values for each row (if value is decreasing, overweite with preceding year's value)
+
+    for i in range(1, len(years)):
+        
+        current_year = years[i]
+        previous_year = years[i - 1]
+        
+        if row[current_year] < row[previous_year]:
+            row[current_year] = row[previous_year]
+            
+    return row
+
+stocks_base_vkm_exp_reduct_no_decr[years] = stocks_base_vkm_exp_reduct_no_decr[years].apply(enforce_non_decreasing, axis=1)
+
+stocks_base_vkm_exp_reduct_no_decr = stocks_base_vkm_exp_reduct_no_decr[stocks_base_vkm_exp_reduct_no_decr['Variable'] != 'Vkm']
+    
+stocks_ScP4_target = stocks_base_vkm_exp_reduct_no_decr.copy()
+stocks_ScP4_target = stocks_ScP4_target[['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Variable', '2060']]
+stocks_ScP4_target = stocks_ScP4_target.rename(columns={'2060': '2060_sc'})
+
+# Calculate reference vkm for road, rail, air for OECD-ITF regions
+    
+vkm_sc_reduct = input_vkm_ext[(input_vkm_ext['Scenario'] == 'Current Ambition') & (input_vkm_ext['Data'] == 'VKM')]
+vkm_sc_reduct = vkm_sc_reduct[vkm_sc_reduct['Year'] >= 2020] 
+
+vkm_sc_reduct['Type_main'] = vkm_sc_reduct['Vehicle_type'].map(vehicle_type_map)
+vkm_sc_reduct = vkm_sc_reduct.dropna(subset=['Type_main'])
+vkm_sc_reduct = vkm_sc_reduct.groupby(['OECD_ITF', 'Type_main', 'Year'])['Vkm'].sum().reset_index()
+vkm_sc_reduct = vkm_sc_reduct.pivot_table(index=['OECD_ITF', 'Type_main'], columns='Year', values='Vkm', fill_value=0).reset_index()
+vkm_sc_reduct.rename(columns={year: str(year) for year in range(2020, 2061)}, inplace=True)
+vkm_sc_reduct = vkm_sc_reduct.assign(**{col: vkm_sc_reduct[col].astype('float32') for col in vkm_sc_reduct.select_dtypes(include=['float64']).columns})
+
+#%%%%%% Scenario interpolation
+
+stocks_Sc_target_list = [stocks_ScP2_target, stocks_ScP3_target, stocks_ScP4_target]
 
 for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']):
     
@@ -688,7 +747,7 @@ for i, scenario_col in enumerate(['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6'
     if parameter_value == 'P1': 
         locals()[f'stocks_forecast_ScP{i+1}'] = stocks_forecast.copy()
         
-    elif parameter_value in ['P2', 'P3']:
+    elif parameter_value in ['P2', 'P3', 'P4']:
         
         stocks_Sc_target_list = globals()[f'stocks_ScP{int(parameter_value[-1])}_target']
         merged_df = pd.merge(stocks_forecast,
@@ -917,6 +976,29 @@ for key in stocks_forecast_dict:
 
 df_list = [stocks_forecast_dict[key] for key in stocks_forecast_dict]
 
+
+
+
+
+
+# Condition: if Parameter_no = C4: take LT, set to year 2060 and multiply by 1.25, then linearlly interpolate between 2020 (actual LT) and reduced LT in 2060 
+# Use annual LT to derive maintenance flows
+# Also increase wc_LT_lc and wc_LT_hc by 25% 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #%%% Data aggregation
 
 corresp_types_pub = corresp_types[['Type', 'Type_pub']]
@@ -928,13 +1010,13 @@ for key, df in stocks_forecast_dict.items():
     
     merged_df = pd.merge(df, corresp_types_pub[['Type', 'Type_pub']], on='Type', how='left') # Merge with Type_pub
     
-    agg_columns = {
-        'Area':        'sum',
-        'FU':          'sum',         
-        'Stocks':      'sum',
-        'Flows_exp':   'sum',
-        'Flows_maint': 'sum',
-        'Flows_total': 'sum'}
+    agg_columns = {'Area':        'sum',
+                   'FU':          'sum',         
+                   'Stocks':      'sum',
+                   'Flows_exp':   'sum',
+                   'Flows_maint': 'sum',
+                   'Flows_total': 'sum'}
+    
     merged_df = merged_df.groupby(['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year']).agg(agg_columns).reset_index()
     
     scenario_name = key.split('_')[-1]  # Add scenario column
@@ -966,7 +1048,6 @@ scenario_summary = scenario_summary[scenario_summary['Sensit'] == 'mean']
 scenario_summary = scenario_summary.groupby(['Scenario', 'Year'])[['Stocks', 'Flows_maint', 'Flows_exp', 'Flows_total']].sum().reset_index()
 
 scenario_summary.to_excel('output/data/scenario_summary.xlsx', index=False)
-
 
 #%%%% MESSAGEix-Materials
 # Further aggregation to generate input for MESSAGEix-Materials where embodied energy and emissions are calculated
@@ -1312,7 +1393,7 @@ plt.ylabel('Material stocks (Gt)')
 plt.title('Global mobility infrastructure stocks')
 plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
 plt.grid(True)
-plt.ylim(0, 1400)
+plt.ylim(0, 1500)
 
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_total.svg', format='svg', bbox_inches='tight')
@@ -1912,7 +1993,7 @@ variables_to_keep = {'scenarios_overview_stocks',
                       'stocks_forecast_ScP5',
                       'stocks_forecast_ScP6',
                       'vkm_ref',
-                      'vkm_sc'}
+                      'vkm_sc_shift'}
 
 current_globals = globals().copy()
 
