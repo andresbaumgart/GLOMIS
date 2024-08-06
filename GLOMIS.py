@@ -25,6 +25,7 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 ## ScX: Add scenario where traffic volume is reduced and consequently lifetimes increased (less wear) > requires country-level vkm data?
 
+## Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
 
 #%% Packages
 
@@ -55,8 +56,8 @@ input_MI_high =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.x
 input_MI_high =     input_MI_high[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'MI_high'}).rename(columns={'Region': 'Region_MI'}) # 75th percentile of data
 input_MI =          pd.merge(pd.merge(input_MI_mean, input_MI_low, on=['Region_MI', 'Material', 'Type'], how='inner'), input_MI_high, on=['Region_MI', 'Material', 'Type'], how='inner')
 
-input_MI['MI_low'] = input_MI[['MI_low', 'MI']].apply(lambda row: max(row['MI_low'], 0.75 * row['MI']), axis=1) # Lower limit to uncertainty: 75% of mean
-input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.15 * row['MI']), axis=1) # Upper limit to uncertainty: 125% of mean
+input_MI['MI_low'] =  input_MI[['MI_low', 'MI']].apply(lambda row:  max(row['MI_low'],  0.75 * row['MI']), axis=1) # Lower limit to uncertainty: 75% of mean
+input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.25 * row['MI']), axis=1) # Upper limit to uncertainty: 125% of mean
 input_MI = input_MI.assign(**{col: input_MI[col].astype('float32') for col in input_MI.select_dtypes(include=['float64']).columns})
 
 input_LT_mean =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='LT_mean', dtype={'Value': 'float32'}) # Lifetime assumptions
@@ -271,6 +272,7 @@ def extrapolate_vkm(df, years_to_extend, start_year=2025, end_year=2050, degree=
             for j, (inter_year, _) in enumerate(zip(years_to_extend, new_vkm)): # Linear interpolation from 2050 to 2060
                 
                 if inter_year >= 2051:
+                    
                     factor = (inter_year - 2050) / 10
                     new_vkm[j] = vkm_2050 + factor * (vkm_target - vkm_2050)
 
@@ -377,6 +379,7 @@ years = [str(year) for year in range(2020, 2061)]
 def enforce_non_decreasing(row): # Enforce non-decreasing values for each row (if value is decreasing, overweite with preceding year's value)
 
     for i in range(1, len(years)):
+        
         current_year = years[i]
         previous_year = years[i - 1]
         
@@ -715,15 +718,13 @@ for key, df in stocks_forecast_dict.items():
 def scenario_process_P4 (stocks_forecast_df, param_value):
     
     if param_value == 'P4':
-
-        for type_name in ['road_parking_building', 'road_parking_surface']:
-            
+        
+        for type_name in ['road_parking_building', 'road_parking_surface']:  
             halved_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] == type_name, '2060'] * 0.5
             min_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] ==    type_name, '2025']
             stocks_forecast_df.loc[stocks_forecast_df['Type'] ==               type_name, '2060'] = np.maximum(halved_2060, min_2060)
-
-        for year in range(2026, 2060):
             
+        for year in range(2026, 2060):
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_building', str(year)] = np.nan
             stocks_forecast_df.loc[stocks_forecast_df['Type'] == 'road_parking_surface',  str(year)] = np.nan
             
@@ -924,6 +925,7 @@ corresp_types_pub = corresp_types_pub.drop_duplicates()
 dfs_merged = []
 
 for key, df in stocks_forecast_dict.items():
+    
     merged_df = pd.merge(df, corresp_types_pub[['Type', 'Type_pub']], on='Type', how='left') # Merge with Type_pub
     
     agg_columns = {
@@ -986,10 +988,13 @@ def MESSAGE_string(row):
     
     if row['Variable'] == 'Flows_total':
         return f"Material Demand|Infrastructure|{row['Type']}|{row['Material'].capitalize()}"
+    
     elif row['Variable'] == 'Flows_maint':
         return f"Material Release|Infrastructure|{row['Type']}|{row['Material'].capitalize()}"
+    
     elif row['Variable'] == 'Area':
         return f"Infrastructure|{row['Type']}|Area"
+    
     return row['Variable']
 
 stocks_forecast_MESSAGE['Variable'] = stocks_forecast_MESSAGE.apply(MESSAGE_string, axis=1) 
@@ -1021,8 +1026,10 @@ def convert_row(row):
     
     if row['Unit'] == 'bn m2/yr':
         row[year_columns] = row[year_columns] / 10**9 # Convert m2/yr to bn m2/yr
+        
     elif row['Unit'] == 'Mt/yr':
         row[year_columns] = row[year_columns] / 10**6 # Convert t/yr to Mt/yr
+        
     return row
 
 stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.apply(convert_row, axis=1) # Note: Only includes materials relevant for MESSAGEix-Materials
