@@ -8,21 +8,24 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-# Scenarios
+# Set start year of all plots to 2024
 
-## Sc3: Currently, only stocks can be modified because no country-level traffic data is available (no modification of actual country-level traffic)
+# Scenarios 1-4
+
 ## Sc3: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
-## Sc3: No creation of subways where there have been none before?
-## Sc3: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1)
-## Sc4: Insert assumption regarding construction delay (set target value to certain percentage: assumption that only XX% of roads are constructed by that time)
+## Sc3: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
 
 ## Sc4: Add lifetime assumption (LT % increased must be reflected in vkm reduced: less road wear)
+
+## Sc5: Vkm are reduced (-50%) leading to less wear of roads and thus longer lifetimes (+50%)
+## Sc5: Limitation: Assumes 1:1 relationship of lifetime increase and traffic volume reduction
+## Sc5: Limitation: Roads are first reduced due to lower traffic volume, so lifetime increase should not be necessary because traffic remains the same on existing roads (limitation due to using vkm for forecasting road stocks)
+
+# Scenarios 5-6 
 
 ## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
 ## Sc5/6: Add delay to stagnation/demolition of fuel stations/parking surfaces?
 ## Sc5/6: Identify proper MI values for parking_underground, gas station building, etc.
-
-## ScX: Add scenario where traffic volume is reduced and consequently lifetimes increased (less wear) > requires country-level vkm data?
 
 ## Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
 
@@ -55,8 +58,8 @@ input_MI_high =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.x
 input_MI_high =     input_MI_high[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'MI_high'}).rename(columns={'Region': 'Region_MI'}) # 75th percentile of data
 input_MI =          pd.merge(pd.merge(input_MI_mean, input_MI_low, on=['Region_MI', 'Material', 'Type'], how='inner'), input_MI_high, on=['Region_MI', 'Material', 'Type'], how='inner')
 
-input_MI['MI_low'] =  input_MI[['MI_low', 'MI']].apply(lambda row:  max(row['MI_low'],  0.75 * row['MI']), axis=1) # Lower limit to uncertainty: 75% of mean
-input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.25 * row['MI']), axis=1) # Upper limit to uncertainty: 125% of mean
+input_MI['MI_low'] =  input_MI[['MI_low', 'MI']].apply(lambda row:  max(row['MI_low'],  0.5 * row['MI']), axis=1) # Lower limit to uncertainty: 75% of mean
+input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.5 * row['MI']), axis=1) # Upper limit to uncertainty: 125% of mean
 input_MI = input_MI.assign(**{col: input_MI[col].astype('float32') for col in input_MI.select_dtypes(include=['float64']).columns})
 
 input_LT_mean =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='LT_mean', dtype={'Value': 'float32'}) # Lifetime assumptions
@@ -246,8 +249,8 @@ def extrapolate_vkm(df, years_to_extend, start_year=2025, end_year=2050, degree=
     
     filtered_df = df[(df['Year'] >= start_year) & (df['Year'] <= end_year)]
     grouped = filtered_df.groupby(['OECD_ITF', 'Vehicle_type', 'Data', 'Sector', 'Scope', 'Scenario'])
+    
     extended_rows = []
-
     for name, group in grouped:
         
         x = group['Year'].values.reshape(-1, 1)
@@ -264,7 +267,7 @@ def extrapolate_vkm(df, years_to_extend, start_year=2025, end_year=2050, degree=
         vkm_2050 = y[-1] 
         vkm_min_threshold = 0.25 * vkm_2050  
 
-        if new_vkm[-1] < vkm_min_threshold: # Check for VKM in 2060: if less than 25% of 2050 values, set minimum value to 25% of 2050 and interpolate to that value
+        if new_vkm[-1] < vkm_min_threshold: # Check for VKM in 2060: if less than threshold of 2050 values, set minimum value to threshold and interpolate to that value
         
             vkm_target = vkm_min_threshold
             
@@ -347,7 +350,7 @@ for name, group in grouped_2024: # Calculate ratios for each combination of ISO3
 ratios = pd.DataFrame(ratios_list)
 stocks_base_vkm_exp = pd.merge(stocks_base_vkm_exp, ratios, on=['ISO3_CODE', 'Type', 'Material'], how='left')
 
-stocks_base_vkm_exp_copy = stocks_base_vkm_exp.copy() # Create copy for scenarios
+stocks_base_vkm_exp_copy = stocks_base_vkm_exp.copy()
 
 stocks_base_vkm_exp['FU'] =          stocks_base_vkm_exp['Vkm'] * stocks_base_vkm_exp['FU_ratio']
 stocks_base_vkm_exp['Area'] =        stocks_base_vkm_exp['Vkm'] * stocks_base_vkm_exp['Area_ratio']
@@ -439,13 +442,13 @@ for column in columns:
     stocks_ScP2_calc[f'{column}_cap'] = stocks_ScP2_calc[column] / stocks_ScP2_calc['Pop']
 
 stocks_ScP2_calc_total = stocks_ScP2_calc.groupby(['ISO3_CODE', 'Year', 'Pop']).agg(
-    FU_cap_total=           ('FU_cap',          'sum'),
-    Area_cap_total=         ('Area_cap',        'sum'),
-    Area_low_cap_total=     ('Area_low_cap',    'sum'),
-    Area_high_cap_total=    ('Area_high_cap',   'sum'),
-    Stocks_cap_total=       ('Stocks_cap',      'sum'),
-    Stocks_low_cap_total=   ('Stocks_low_cap',  'sum'),
-    Stocks_high_cap_total=  ('Stocks_high_cap', 'sum')).reset_index()
+    FU_cap_total =          ('FU_cap',          'sum'),
+    Area_cap_total =        ('Area_cap',        'sum'),
+    Area_low_cap_total =    ('Area_low_cap',    'sum'),
+    Area_high_cap_total =   ('Area_high_cap',   'sum'),
+    Stocks_cap_total =      ('Stocks_cap',      'sum'),
+    Stocks_low_cap_total =  ('Stocks_low_cap',  'sum'),
+    Stocks_high_cap_total = ('Stocks_high_cap', 'sum')).reset_index()
 
 mat_no = 10 # Number of materials
 
@@ -879,7 +882,7 @@ wc_ratio =  0.2 # Ratio of asphalt wearing course to full road thickness
 wc_LT_lc = 12 # 'Standard' wearing course lifetime based on average maintenance derived from Miatto et al. 2017 (lower-class roads)
 wc_LT_hc =  8 # Reduced wearing course lifetime: -30% in expected years (high-class roads) (see Svenson 2014 for traffic differences)
 
-def gradual_increase(year, start_year=2026, end_year=2030, max_increase=1.5): # Set year (end_year) for when increase in lifetimes is to be reached
+def gradual_increase(year, start_year=2026, end_year=2060, max_increase=1.0): # Set multiplier for lifetime increase (1 = no change) and year (end_year) for when increase in lifetimes is to be reached
 
     if year < start_year:
         return 1
@@ -954,7 +957,6 @@ for key in stocks_forecast_dict: # Adapt function depending on Parameter_no in i
         result_before_2026 = calc_flows_maint(df_before_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
         
         result_after_2026_list = []
-        
         for year, group in df_after_2026.groupby('Year'):
             
             increase_factor = gradual_increase(year)
@@ -976,36 +978,12 @@ for key in stocks_forecast_dict:
 
 df_list = [stocks_forecast_dict[key] for key in stocks_forecast_dict]
 
-
-
-
-
-
-# Condition: if Parameter_no = C4: take LT, set to year 2060 and multiply by 1.25, then linearlly interpolate between 2020 (actual LT) and reduced LT in 2060 
-# Use annual LT to derive maintenance flows
-# Also increase wc_LT_lc and wc_LT_hc by 25% 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 #%%% Data aggregation
 
 corresp_types_pub = corresp_types[['Type', 'Type_pub']]
 corresp_types_pub = corresp_types_pub.drop_duplicates()
 
 dfs_merged = []
-
 for key, df in stocks_forecast_dict.items():
     
     merged_df = pd.merge(df, corresp_types_pub[['Type', 'Type_pub']], on='Type', how='left') # Merge with Type_pub
@@ -1456,7 +1434,7 @@ for sensit in sensit_levels:
     
     df = stocks_forecast_comb.copy()
     df = df[df['Sensit'] == sensit]
-#   df = df[df['ISO3_CODE'] == "USA"] # Country filter
+#   df = df[df['ISO3_CODE'] == 'USA'] # Country filter
     df = df[df['Type'].str.startswith('rail_')]
     df = df.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
     df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
