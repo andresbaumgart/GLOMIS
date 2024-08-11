@@ -27,6 +27,8 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Sc5/6: Add delay to stagnation/demolition of fuel stations/parking surfaces?
 ## Sc5/6: Identify proper MI values for parking_underground, gas station building, etc.
 
+## Introduce LT extension scenario: see Watari increases and assumptions behind it
+
 ## Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
 
 #%% Packages
