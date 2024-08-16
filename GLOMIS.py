@@ -9,6 +9,9 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 #%% Notes
 
 # Set start year of all plots to 2024
+# Change scenario labels in scenario comparison figures (e.g., ScP1 to 'Reference')
+# Fix MI for conventional gas stations
+# Check why in some years, Total stocks - (Maint + Exp) = -512, 512, 1024 (scenario_summary)
 
 # Scenarios 1-4
 
@@ -684,7 +687,7 @@ vkm_sc_shift_change = vkm_sc_shift.copy()
 vkm_sc_shift_change['Change_2025_2060'] = vkm_sc_shift_change['2060'] / vkm_sc_shift_change['2025']
 
 #%%%%%% Reduced traffic volume
-# Reduction of traffic volume in 2060 by 2050 
+# Reduction of traffic volume in 2060 by 25% 
 
 stocks_base_vkm_exp_reduct = stocks_base_vkm_exp_copy
 
@@ -784,7 +787,7 @@ def scenario_process_P4 (stocks_forecast_df, param_value):
     if param_value == 'P4':
         
         for type_name in ['road_parking_building', 'road_parking_surface']:  
-            halved_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] == type_name, '2060'] * 0.5
+            halved_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] == type_name, '2060'] * 0.5 # Reduction factor
             min_2060 = stocks_forecast_df.loc[stocks_forecast_df['Type'] ==    type_name, '2025']
             stocks_forecast_df.loc[stocks_forecast_df['Type'] ==               type_name, '2060'] = np.maximum(halved_2060, min_2060)
             
@@ -805,7 +808,7 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
     param_value = input_para.loc[input_para['Parameter_no'] == 'C2', scenario].values[0]
     df_name = f'stocks_forecast_{scenario}'
 
-    stocks_forecast_dict[df_name] = scenario_process_P4(stocks_forecast_dict[df_name], param_value)    
+    stocks_forecast_dict[df_name] = scenario_process_P4(stocks_forecast_dict[df_name], param_value)   
 
 #%%%%% Fossil-fuel phase out
 
@@ -991,11 +994,11 @@ for key, df in stocks_forecast_dict.items():
     merged_df = pd.merge(df, corresp_types_pub[['Type', 'Type_pub']], on='Type', how='left') # Merge with Type_pub
     
     agg_columns = {'Area':        'sum',
-                   'FU':          'sum',         
-                   'Stocks':      'sum',
-                   'Flows_exp':   'sum',
-                   'Flows_maint': 'sum',
-                   'Flows_total': 'sum'}
+                    'FU':          'sum',         
+                    'Stocks':      'sum',
+                    'Flows_exp':   'sum',
+                    'Flows_maint': 'sum',
+                    'Flows_total': 'sum'}
     
     merged_df = merged_df.groupby(['ISO3_CODE', 'Type', 'Material', 'Sensit', 'Year']).agg(agg_columns).reset_index()
     
@@ -1329,12 +1332,22 @@ select_sensit = 'low' # Select sensitivity: low, mean, high
 fig_width = 10
 fig_height = 6
 
+font_size_norm =  12  # Standard figure font size
+font_size_small = 17.5  # Smaller figure font size
+
+sensit_levels = ['low', 'mean', 'high'] # Sensitivities
+
 scenarios_to_plot = ['ScP1', 'ScP2', 'ScP3', 'ScP4'] # Select which scenarios to show
+
+scenario_labels = { # Select names for scenarios
+    'ScP1': 'Reference',
+    'ScP2': 'Decent stock convergence',
+    'ScP3': 'Modal shift to rail',
+    'ScP4': 'Traffic volume reduction'}
 
 #%%%% Material stocks
 #%%%%% Total stocks
 
-sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
@@ -1365,13 +1378,15 @@ for scenario in scenarios_to_plot:
     merged_scenario_data['low']  /= 1e9
     merged_scenario_data['high'] /= 1e9
     
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
-plt.xlabel('Year')
-plt.ylabel('Material stocks (Gt)')
-plt.title('Global mobility infrastructure stocks')
-plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.title('Global mobility infrastructure stocks', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
 plt.ylim(0, 1500)
 
@@ -1379,9 +1394,41 @@ output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_total.svg', format='svg', bbox_inches='tight')
 plt.show()
 
+#%%%%% Total stocks (Small)
+
+plt.figure(figsize=(6, 8))
+
+for scenario in scenarios_to_plot:
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+font_size = 17.5  # Increase font size
+
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_small)
+plt.title('Global mobility infrastructure', fontsize=font_size_small + 2)
+plt.xticks([2030, 2040, 2050, 2060], fontsize=font_size_small)
+plt.yticks(fontsize=font_size_small)
+plt.legend(loc='upper left', fontsize=font_size_small -3)
+
+plt.grid(True)
+plt.ylim(0, 1550)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/global_mobility_stocks_total_small.svg', format='svg', bbox_inches='tight')
+plt.show()
+
 #%%%%% Total road-based infrastructure stocks
 
-sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
@@ -1413,15 +1460,17 @@ for scenario in scenarios_to_plot:
     merged_scenario_data['low']  /= 1e9
     merged_scenario_data['high'] /= 1e9
     
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
-plt.xlabel('Year')
-plt.ylabel('Material stocks (Gt)')
-plt.title('Global road-based infrastructure stocks')
-plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.title('Global road-based infrastructure stocks', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
-plt.ylim(0, 1400)
+plt.ylim(0, 1500)
 
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_road.svg', format='svg', bbox_inches='tight')
@@ -1429,7 +1478,6 @@ plt.show()
 
 #%%%%% Total rail-based infrastructure stocks
 
-sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
@@ -1466,15 +1514,17 @@ for scenario in scenarios_to_plot:
     merged_scenario_data['low']  /= 1e9
     merged_scenario_data['high'] /= 1e9
     
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
-plt.xlabel('Year')
-plt.ylabel('Material stocks (Gt)')
-plt.title('Global rail-based infrastructure stocks')
-plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.title('Global rail-based infrastructure stocks', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
-plt.ylim(0,250)
+plt.ylim(0, 250)
 
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_rail.svg', format='svg', bbox_inches='tight')
@@ -1483,7 +1533,6 @@ plt.show()
 #%%%% Material flows
 #%%%%% Total flows
 
-sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
@@ -1518,13 +1567,15 @@ for scenario in scenarios_to_plot:
     merged_scenario_data['low']  /= 1e9
     merged_scenario_data['high'] /= 1e9
     
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
-plt.xlabel('Year')
-plt.ylabel('Material stocks (Gt)')
-plt.title('Global mobility infrastructure total flows')
-plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.title('Global mobility infrastructure flows', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
 plt.ylim(0, 65)
 
@@ -1534,7 +1585,6 @@ plt.show()
 
 #%%%%% Expansion flows 
 
-sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
@@ -1569,13 +1619,15 @@ for scenario in scenarios_to_plot:
     merged_scenario_data['low']  /= 1e9
     merged_scenario_data['high'] /= 1e9
     
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
-plt.xlabel('Year')
-plt.ylabel('Material stocks (Gt)')
-plt.title('Global mobility infrastructure expansion flows')
-plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.title('Global mobility infrastructure expansion flows', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
 plt.ylim(0, 45)
 
@@ -1585,7 +1637,6 @@ plt.show()
 
 #%%%%% Maintenance/replacement flows 
 
-sensit_levels = ['low', 'mean', 'high']
 df_dict = {}
 
 for sensit in sensit_levels:
@@ -1620,13 +1671,15 @@ for scenario in scenarios_to_plot:
     merged_scenario_data['low']  /= 1e9
     merged_scenario_data['high'] /= 1e9
     
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario)
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
-plt.xlabel('Year')
-plt.ylabel('Material stocks (Gt)')
-plt.title('Global mobility infrastructure maintenance flows')
-plt.legend(title='Scenario', loc='center left', bbox_to_anchor=(1, 0.5))
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.title('Global mobility infrastructure maintenance/replacement flows', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
 plt.ylim(0, 25)
 
@@ -1639,13 +1692,16 @@ plt.show()
 
 def aggr_stocks_global_mat(df):
     
-    global_mat_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023])]
+    global_mat_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
     global_mat_stocks = global_mat_stocks[global_mat_stocks['Sensit'] == 'mean']
     global_mat_stocks = global_mat_stocks.groupby(['Year', 'Material'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Material', aggfunc='sum', fill_value=0)
     global_mat_stocks = global_mat_stocks.reindex(columns=ord_mat)
     return global_mat_stocks
 
 def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/figures/stocks_mat'):
+    
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
     
     years = global_mat_stocks.index
     materials = global_mat_stocks.columns
@@ -1656,13 +1712,14 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_material, labels=materials, colors=col_mat_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14)  
-    plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)  
+    plt.legend(title='Material', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm, title_fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
     plt.ylim(0, 1100) 
 
@@ -1684,13 +1741,16 @@ for scenario_suffix in scenarios_to_plot:
         
 def aggr_stocks_global_typ(df):
     
-    global_typ_stocks = df[df['Year'] != '2023']
+    global_typ_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
     global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
     global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type', aggfunc='sum', fill_value=0)
     global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ) / 1e9  # Convert to Gt
     return global_typ_stocks
 
 def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ'):
+    
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
     
     years = global_typ_stocks.index
     types = global_typ_stocks.columns
@@ -1701,13 +1761,13 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14) 
-    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm) 
+    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
     plt.ylim(0, 1100)
 
@@ -1730,13 +1790,16 @@ for scenario_suffix in scenarios_to_plot:
 def aggr_stocks_global_typ(df):
     
     global_typ_stocks = df[df['ISO3_CODE'] == 'CAN']
-    global_typ_stocks = df[df['Year'] != '2023']
+    global_typ_stocks = df[df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
     global_typ_stocks = global_typ_stocks[global_typ_stocks['Sensit'] == 'mean']
     global_typ_stocks = global_typ_stocks.groupby(['Year', 'Type'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='Type', aggfunc='sum', fill_value=0)
     global_typ_stocks = global_typ_stocks.reindex(columns=ord_typ) / 1e9  # Convert to Gt
     return global_typ_stocks
 
 def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/figures/stocks_typ/filter'):
+    
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
     
     years = global_typ_stocks.index
     types = global_typ_stocks.columns
@@ -1747,13 +1810,13 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_type, labels=types, colors=col_typ_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14) 
-    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm) 
+    plt.legend(title='Type', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
     plt.ylim(0, 1100)
 
@@ -1775,7 +1838,7 @@ for scenario_suffix in scenarios_to_plot:
 
 def aggr_stocks_global_inc(df):
     
-    global_inc_stocks = df[df['Year'] != '2023']
+    global_inc_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
     global_inc_stocks = global_inc_stocks[global_inc_stocks['Sensit'] == 'mean']
     global_inc_stocks = pd.merge(global_inc_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
     global_inc_stocks = global_inc_stocks[['Year', 'Stocks', 'region_code']]
@@ -1784,6 +1847,9 @@ def aggr_stocks_global_inc(df):
     return global_inc_stocks
 
 def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/figures/stocks_inc'):
+    
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
     
     years = global_inc_stocks.index
     income = global_inc_stocks.columns
@@ -1794,13 +1860,13 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_income, labels=income, colors=col_inc_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14)
-    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
     plt.ylim(0, 1100)
 
@@ -1823,7 +1889,7 @@ for scenario_suffix in scenarios_to_plot:
 
 def aggr_stocks_global_ssp(df):
     
-    global_ssp_stocks = df[df['Year'] != '2023']
+    global_ssp_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
     global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
     global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
     global_ssp_stocks = global_ssp_stocks[['Year', 'Stocks', 'SSP_R12']]
@@ -1832,6 +1898,9 @@ def aggr_stocks_global_ssp(df):
     return global_ssp_stocks
 
 def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp'):
+    
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
     
     years = global_ssp_stocks.index
     ssp = global_ssp_stocks.columns
@@ -1842,13 +1911,13 @@ def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/fig
     plt.figure(figsize=(fig_width, fig_height))
     plt.stackplot(years, by_ssp, labels=ssp, colors=col_ssp_list, alpha=0.8)
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14)
-    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
     plt.ylim(0, 1100)
 
@@ -1870,6 +1939,9 @@ for scenario_suffix in scenarios_to_plot:
 
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line'):
     
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
+    
     years = global_ssp_stocks.index
     ssp = global_ssp_stocks.columns
     by_ssp = global_ssp_stocks.T.values
@@ -1883,13 +1955,13 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
         plt.plot(years, by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
         plt.scatter(years, by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Material stocks (Gt)', fontsize=14)
-    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
     plt.ylim(0, 250)
 
@@ -1911,13 +1983,12 @@ for scenario_suffix in scenarios_to_plot:
         
 def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='output/figures/stocks_ssp_line_index'):
     
+    scenario_code = df_name.split('_')[-1]
+    subtitle = scenario_labels.get(scenario_code, 'Unknown Scenario')
+    
     years = global_ssp_stocks.index
     ssp = global_ssp_stocks.columns
     by_ssp = global_ssp_stocks.T.values
-
-    # Ensure the data contains 2020
-    if 2020 not in years:
-        raise ValueError("The data does not contain values for the year 2020.")
 
     idx_2020 = list(years).index(2025)
     
@@ -1932,13 +2003,13 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
         plt.plot(years, indexed_by_ssp[i], label=ssp_region, color=col_ssp_list[i], linewidth=2)  # Bolder lines
         plt.scatter(years, indexed_by_ssp[i], color=col_ssp_list[i], s=20)  # Dots for yearly values
 
-    plt.title('Global mobility infrastructure', fontsize=14)
-    plt.suptitle(df_name, fontsize=12, y=0.95)
-    plt.xlabel('Year', fontsize=14)
-    plt.ylabel('Indexed Material stocks (relative to 2025)', fontsize=14)
-    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=12)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=12)
-    plt.yticks(fontsize=12)
+    plt.title(subtitle, fontsize=font_size_norm)
+    plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Indexed Material stocks (relative to 2025)', fontsize=font_size_norm)
+    plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
 
     filename = os.path.join(output_folder, f"{df_name}_inc_line_index.svg")
