@@ -8,31 +8,22 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-# Set start year of all plots to 2024
-# Change scenario labels in scenario comparison figures (e.g., ScP1 to 'Reference')
-# Fix MI for conventional gas stations
+# Identify actual MI for conventional gas stations (currently approximated)
 # Check why in some years, Total stocks - (Maint + Exp) = -512, 512, 1024 (scenario_summary)
+# Data jump in emissions around 2025 due to vkm forecast > expansion flows: how to handle? change ITF variables?
+# Back-of-the-envelope add emissions of traffic and construction (incl. transport) based on LCA factors?
+# Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
+# Uncertainties: add different targets with 92 t/cap as lower bound (200 as upper bound?)
 
-# Scenarios 1-4
 
-## Sc3: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
-## Sc3: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
-
-## Sc4: Add lifetime assumption (LT % increased must be reflected in vkm reduced: less road wear)
-
-## Sc5: Vkm are reduced (-50%) leading to less wear of roads and thus longer lifetimes (+50%)
-## Sc5: Limitation: Assumes 1:1 relationship of lifetime increase and traffic volume reduction
-## Sc5: Limitation: Roads are first reduced due to lower traffic volume, so lifetime increase should not be necessary because traffic remains the same on existing roads (limitation due to using vkm for forecasting road stocks)
-
-# Scenarios 5-6 
-
+## Sc3: Limitation: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
+## Sc3: To-do: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
+## Sc4: To-do: Vkm are reduced (-25%) leading to less wear of roads and thus longer lifetimes (+50%)
+## Sc4: Limitation: Currently assumes 1:1 relationship of lifetime increase and traffic volume reduction
+## Sc4: Limitation: Roads are first reduced due to lower traffic volume, so lifetime increase should not be necessary because traffic remains the same on existing roads (limitation due to using vkm for forecasting road stocks)
+## Sc4: Different reduction percentages for different regions (high income -20% based on Harvey et al. 2013)
 ## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
-## Sc5/6: Add delay to stagnation/demolition of fuel stations/parking surfaces?
-## Sc5/6: Identify proper MI values for parking_underground, gas station building, etc.
 
-## Introduce LT extension scenario: see Watari increases and assumptions behind it
-
-## Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
 
 #%% Packages
 
@@ -405,7 +396,7 @@ stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i 
 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
-    
+
 # Calculate reference vkm for road, rail, air for OECD-ITF regions
     
 vkm_ref = input_vkm_ext[(input_vkm_ext['Scenario'] == 'Current Ambition') & (input_vkm_ext['Data'] == 'VKM')]
@@ -433,8 +424,16 @@ vkm_ref = vkm_ref.assign(**{col: vkm_ref[col].astype('float32') for col in vkm_r
 #%%%%% Stock-based scenarios
 #%%%%%% Decent stock convergence
 # Global convergence to decent stock levels (stock-driven)
-
 # Note: Current stock composition continued 
+
+stocks_ScP2_cap = stocks_base_vkm_exp.copy() # Calculate and export per capita mean stocks
+stocks_ScP2_cap = stocks_ScP2_cap.loc[:, ['ISO3_CODE', 'Year', 'Type', 'Material', 'Stocks']]
+stocks_ScP2_cap = stocks_ScP2_cap.groupby(['Year', 'ISO3_CODE'])['Stocks'].sum().reset_index()
+stocks_ScP2_cap = stocks_ScP2_cap[stocks_ScP2_cap['Year'].isin([2020, 2060])]
+stocks_ScP2_cap = stocks_ScP2_cap.merge(input_pop, on=['ISO3_CODE', 'Year'], how='inner')
+stocks_ScP2_cap['Stocks_cap'] = stocks_ScP2_cap['Stocks'] / stocks_ScP2_cap['Pop']
+    
+stocks_ScP2_cap.to_excel('output/data/stocks_ScP2_cap.xlsx', index=False)
 
 stocks_ScP2_calc = stocks_base_vkm_exp.copy()
 stocks_ScP2_calc = stocks_ScP2_calc.loc[:, ['ISO3_CODE', 'Year', 'Type', 'Material', 'FU', 'Area', 'Area_low', 'Area_high', 'Stocks', 'Stocks_low', 'Stocks_high']]
@@ -459,7 +458,7 @@ mat_no = 10 # Number of materials
 
 stocks_ScP2_calc_total[['FU_cap_total', 'Area_cap_total', 'Area_low_cap_total', 'Area_high_cap_total', 'Pop']] /= mat_no
 
-stocks_ScP2_calc_total = stocks_ScP2_calc_total[stocks_ScP2_calc_total['Year'] == 2060] # Set year for which threshold should be measures (use 2024 if HI countries should not further increase in stocks)
+stocks_ScP2_calc_total = stocks_ScP2_calc_total[stocks_ScP2_calc_total['Year'] == 2060] # Set year for which threshold should be measured (use 2024 if HI should not further increase in stocks, use 2060 if HI are allowed to increase in stocks until 2060)
 
 stocks_ScP2_calc_shares = stocks_ScP2_calc.copy()
 stocks_ScP2_calc_shares = stocks_ScP2_calc_shares[stocks_ScP2_calc_shares['Year'] == 2060]
@@ -686,8 +685,8 @@ vkm_sc_shift.drop(columns=['2060_sc_2060'], inplace=True)
 vkm_sc_shift_change = vkm_sc_shift.copy()
 vkm_sc_shift_change['Change_2025_2060'] = vkm_sc_shift_change['2060'] / vkm_sc_shift_change['2025']
 
-#%%%%%% Reduced traffic volume
-# Reduction of traffic volume in 2060 by 25% 
+#%%%%%% Reduced mobility
+# Reduction of vehicle-km in 2060 by 25% 
 
 stocks_base_vkm_exp_reduct = stocks_base_vkm_exp_copy
 
@@ -1292,7 +1291,7 @@ ord_typ_aggr = [
 col_inc = {
             'HI':       '#4369AF',
             'UMI':      '#368D57',
-            'LMI':      '#B6A922',
+            'LMI':      '#E3D96C',
             'LI':       '#8A4642'}
 
 ord_inc = ['HI', 'UMI', 'LMI', 'LI']
@@ -1340,10 +1339,10 @@ sensit_levels = ['low', 'mean', 'high'] # Sensitivities
 scenarios_to_plot = ['ScP1', 'ScP2', 'ScP3', 'ScP4'] # Select which scenarios to show
 
 scenario_labels = { # Select names for scenarios
-    'ScP1': 'Reference',
-    'ScP2': 'Decent stock convergence',
-    'ScP3': 'Modal shift to rail',
-    'ScP4': 'Traffic volume reduction'}
+    'ScP1': 'REF: Reference',
+    'ScP2': 'DSC: Decent stock convergence',
+    'ScP3': 'MSR: Modal shift to rail',
+    'ScP4': 'MOR: Mobility reduction'}
 
 #%%%% Material stocks
 #%%%%% Total stocks
@@ -1571,7 +1570,7 @@ for scenario in scenarios_to_plot:
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
 plt.xlabel('Year', fontsize=font_size_norm)
-plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
 plt.title('Global mobility infrastructure flows', fontsize=font_size_norm + 4)
 plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
@@ -1623,7 +1622,7 @@ for scenario in scenarios_to_plot:
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
 plt.xlabel('Year', fontsize=font_size_norm)
-plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
 plt.title('Global mobility infrastructure expansion flows', fontsize=font_size_norm + 4)
 plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
@@ -1675,7 +1674,7 @@ for scenario in scenarios_to_plot:
     plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
 
 plt.xlabel('Year', fontsize=font_size_norm)
-plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
 plt.title('Global mobility infrastructure maintenance/replacement flows', fontsize=font_size_norm + 4)
 plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
@@ -1864,7 +1863,7 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
     plt.xlabel('Year', fontsize=font_size_norm)
     plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
-    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
+    plt.legend(title='Income level', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm, title_fontsize=font_size_norm)
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
@@ -1883,7 +1882,72 @@ for scenario_suffix in scenarios_to_plot:
         
         global_inc_stocks_p = aggr_stocks_global_inc(stocks_forecast_p)
         plot_stocks_global_inc(global_inc_stocks_p, scenario_name)
-        
+
+#%%%$%% Stocks by income region (ScP1+ScP2)
+
+def aggr_stocks_global_inc(df):
+    
+    global_inc_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
+    global_inc_stocks = global_inc_stocks[global_inc_stocks['Sensit'] == 'mean']
+    global_inc_stocks = pd.merge(global_inc_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
+    global_inc_stocks = global_inc_stocks[['Year', 'Stocks', 'region_code']]
+    global_inc_stocks = global_inc_stocks.groupby(['Year', 'region_code'])['Stocks'].sum().reset_index().pivot_table(values='Stocks', index='Year', columns='region_code', aggfunc='sum', fill_value=0)
+    global_inc_stocks = global_inc_stocks.reindex(columns=ord_inc) / 1e9  # Convert to Gt
+    return global_inc_stocks
+
+def plot_stocks_global_inc(global_inc_stocks_ScP2, global_inc_stocks_ScP1, output_folder='output/figures/stocks_inc'):
+    
+    scenario_code = 'ScP1_2'
+    
+    years = global_inc_stocks_ScP2.index
+    income = global_inc_stocks_ScP2.columns
+    by_income_ScP2 = global_inc_stocks_ScP2.T.values
+    by_income_ScP1 = global_inc_stocks_ScP1.T.values
+
+    col_inc_list = [col_inc[region_code] for region_code in income]
+
+    plt.figure(figsize=(fig_width, fig_height))
+    
+    accumulated_ScP2 = np.zeros_like(years, dtype=float)
+    for i, income_group in enumerate(income):
+        plt.fill_between(years, accumulated_ScP2, accumulated_ScP2 + by_income_ScP2[i], 
+                         color=col_inc_list[i], alpha=0.8, label=income_group)
+        accumulated_ScP2 += by_income_ScP2[i]
+
+    accumulated_ScP2 = np.zeros_like(years, dtype=float)
+    for i, income_group in enumerate(income):
+        plt.plot(years, accumulated_ScP2 + by_income_ScP1[i], 
+                 color=col_inc_list[i], linestyle='--', linewidth=2.5,
+                 marker='o', markersize=4, markerfacecolor='white')
+        accumulated_ScP2 += by_income_ScP2[i]
+
+    plt.title('Global mobility infrastructure', fontsize=font_size_norm + 2)  # Main title
+    plt.xlabel('Year', fontsize=font_size_norm)
+    plt.ylabel('Material stocks (Gt)', fontsize=font_size_norm)
+    handles, labels = plt.gca().get_legend_handles_labels()
+    ref_handle = plt.Line2D([0], [0], color='black', linestyle='--', linewidth=2.5)
+    handles.append(ref_handle)
+    labels.append('REF')
+    plt.legend(handles=handles, labels=labels, title='Income level', loc='upper left', fontsize=font_size_norm, title_fontsize=font_size_norm)
+    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    plt.yticks(fontsize=font_size_norm)
+    plt.grid(True)
+    plt.ylim(0, 1100)
+
+    filename = os.path.join(output_folder, f"stocks_forecast_{scenario_code}_inc.svg")
+    plt.savefig(filename, format='svg', bbox_inches='tight')
+    plt.close()
+
+stocks_forecast_ScP1 = globals().get('stocks_forecast_ScP1', None)
+stocks_forecast_ScP2 = globals().get('stocks_forecast_ScP2', None)
+
+if stocks_forecast_ScP1 is not None and stocks_forecast_ScP2 is not None:
+    
+    global_inc_stocks_ScP1 = aggr_stocks_global_inc(stocks_forecast_ScP1)
+    global_inc_stocks_ScP2 = aggr_stocks_global_inc(stocks_forecast_ScP2)
+    
+    plot_stocks_global_inc(global_inc_stocks_ScP2, global_inc_stocks_ScP1)
+
 #%%%%% Stocks by geographical region
 #%%%%%% Stacked
 
