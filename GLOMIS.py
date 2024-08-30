@@ -1348,29 +1348,26 @@ scenario_labels = { # Select names for scenarios
 
 #%%%%% Percentage bars 2024
 
-# Define the orders and colors with unique colors for Type_pub categories
-order_type_pub = ['High-class roads', 'Low-class roads', 'Road bridges, tunnels', 'Other road infrastructure', 'Rail-based infrastructure', 'Airport runways']
+order_type_pub = ['Low-class roads', 'High-class roads', 'Road bridges, tunnels', 'Other road infrastructure', 'Rail-based infrastructure', 'Airport runways']
 order_material = ['aggregates', 'asphalt', 'concrete', 'iron_steel', 'aluminum', 'copper', 'other_metals', 'glass', 'paint', 'timber']
 colors = {
-    'High-class roads': '#1f77b4',  # Blue
-    'Low-class roads': '#ff7f0e',    # Orange
-    'Road bridges, tunnels': '#2ca02c',  # Green
-    'Other road infrastructure': '#d62728',  # Red
-    'Rail-based infrastructure': '#9467bd',  # Purple
-    'Airport runways': '#8c564b',   # Brown
-    'aggregates': '#454545',
-    'asphalt': '#646464',
-    'concrete': '#787878',
-    'iron_steel': '#BC1B00',
-    'aluminum': '#000000',
-    'copper': '#000000',
-    'other_metals': '#000000',
-    'glass': '#000000',
-    'paint': '#000000',
-    'timber': '#000000'
-}
+    'Low-class roads':           '#810F0F',    
+    'High-class roads':          '#B0470C',  
+    'Road bridges, tunnels':     '#C4AA33',  
+    'Other road infrastructure': '#0A9143',  
+    'Rail-based infrastructure': '#0A2D91',  
+    'Airport runways':           '#000000',   
+    'aggregates':                '#454545',
+    'asphalt':                   '#646464',
+    'concrete':                  '#787878',
+    'iron_steel':                '#BC1B00',
+    'aluminum':                  '#000000',
+    'copper':                    '#000000',
+    'other_metals':              '#000000',
+    'glass':                     '#000000',
+    'paint':                     '#000000',
+    'timber':                    '#000000'}
 
-# Data preparation (unchanged)
 stocks_2024_data = stocks_forecast_ScP1.copy()
 stocks_2024_data = stocks_2024_data[stocks_2024_data['Year'] == 2024]
 stocks_2024_data = stocks_2024_data[stocks_2024_data['Sensit'] == 'mean']
@@ -1378,33 +1375,43 @@ stocks_2024_data = pd.merge(stocks_2024_data, corresp_types_pub[['Type', 'Type_p
 stocks_2024_data = stocks_2024_data[['Type_pub', 'Material', 'Stocks']]
 stocks_2024_data['Scope'] = 'Global'
 
-# Calculate shares (unchanged)
 shares_by_type_pub = stocks_2024_data.groupby('Type_pub').apply(lambda x: (x['Stocks'].sum() / stocks_2024_data['Stocks'].sum()) * 100).reset_index(name='Share')
 shares_by_material = stocks_2024_data.groupby('Material').apply(lambda x: (x['Stocks'].sum() / stocks_2024_data['Stocks'].sum()) * 100).reset_index(name='Share')
 
-# Plotting
-fig, axes = plt.subplots(1, 2, figsize=(14, 7))
+fig, axes = plt.subplots(1, 2, figsize=(4, 8))  # Adjust the figsize as needed
 
-# Plot for Type_pub
 type_pub_pivot = stocks_2024_data.pivot_table(index='Scope', columns='Type_pub', values='Stocks', aggfunc='sum', fill_value=0)
-type_pub_pivot = type_pub_pivot[order_type_pub]  # Ensure the order of columns
+type_pub_pivot = type_pub_pivot[order_type_pub]  
 type_pub_pivot = type_pub_pivot.div(type_pub_pivot.sum(axis=1), axis=0) * 100
 type_pub_pivot.plot(kind='bar', stacked=True, ax=axes[0], color=[colors[tp] for tp in order_type_pub])
 
-# Plot for Material
 material_pivot = stocks_2024_data.pivot_table(index='Scope', columns='Material', values='Stocks', aggfunc='sum', fill_value=0)
-material_pivot = material_pivot[order_material]  # Ensure the order of columns
+material_pivot = material_pivot[order_material]  
 material_pivot = material_pivot.div(material_pivot.sum(axis=1), axis=0) * 100
 material_pivot.plot(kind='bar', stacked=True, ax=axes[1], color=[colors[mat] for mat in order_material])
 
-# Remove x-axis labels and ticks
-ax.set_xticks([])
-ax.set_xticklabels([])
+for ax in axes:
+    ax.set_xticks([])  
+    ax.set_xlabel('')  
+    ax.set_title('')   
+    ax.legend().remove()
+    ax.set_ylabel('Share in total stocks', fontsize=font_size_norm+3)  # Set y-label for each subplot
+    ax.tick_params(axis='y', labelsize=font_size_norm+2)  # Set y-tick size for each subplot
 
-# Remove xlabel
-ax.set_xlabel('')
+    # Remove the top and right spines for both plots
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
 
-plt.tight_layout()
+# Additional removal of the left spine for the right plot (axes[1])
+axes[1].spines['left'].set_visible(False)
+
+# Removing the y-axis for the right plot (axes[1])
+axes[1].set_yticklabels([])  # Remove the y-axis labels
+axes[1].tick_params(axis='y', which='both', length=0)  # Remove the y-axis ticks
+axes[1].set_ylabel('')  # Remove the y-axis label
+
+output_folder = 'output/figures/general'
+plt.savefig(f'{output_folder}/global_mobility_stocks_shares.svg', format='svg', bbox_inches='tight') 
 plt.show()
 
 #%%%%% Total stocks
