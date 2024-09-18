@@ -8,22 +8,24 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-# Identify actual MI for conventional gas stations (currently approximated)
-# Check why in some years, Total stocks - (Maint + Exp) = -512, 512, 1024 (scenario_summary)
-# Data jump in emissions around 2025 due to vkm forecast > expansion flows: how to handle? change ITF variables?
-# Back-of-the-envelope add emissions of traffic and construction (incl. transport) based on LCA factors?
-# Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
-# Uncertainties: add different targets with 92 t/cap as lower bound (200 as upper bound?)
-
-
 ## Sc3: Limitation: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
-## Sc3: To-do: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
-## Sc4: To-do: Vkm are reduced (-25%) leading to less wear of roads and thus longer lifetimes (+50%)
 ## Sc4: Limitation: Currently assumes 1:1 relationship of lifetime increase and traffic volume reduction
 ## Sc4: Limitation: Roads are first reduced due to lower traffic volume, so lifetime increase should not be necessary because traffic remains the same on existing roads (limitation due to using vkm for forecasting road stocks)
-## Sc4: Different reduction percentages for different regions (high income -20% based on Harvey et al. 2013)
-## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
 
+# After report
+
+## Describe in report what next steps are, including below
+
+## Uncertainties: add different targets with 92 t/cap as lower bound (200 as upper bound?)
+
+## Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
+## Check why in some years, Total stocks - (Maint + Exp) = -512, 512, 1024 (scenario_summary)
+## Identify actual MI for conventional gas stations (currently approximated)
+## Back-of-the-envelope add emissions of traffic and construction (incl. transport) based on LCA factors?
+
+## Sc3: To-do: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
+## Sc4: To-do: Vkm are reduced (-25%) leading to less wear of roads and thus longer lifetimes (+50%)
+## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
 
 #%% Packages
 
@@ -319,7 +321,43 @@ final_results = pd.DataFrame(columns=['Type', 'Year', 'OECD_ITF', 'Vkm'])
 for type_, aggregated in aggregated_values.items(): # Populate stocks dataframe with forecast proxies 
     final_results = pd.concat([final_results, aggregated], ignore_index=True)
     
-stocks_base_vkm_exp = stocks_base_vkm_reg.merge(final_results, on=['Type', 'OECD_ITF'], how='left') 
+years_to_interpolate = [2020, 2030, 2040, 2050, 2060] # Years for interpolation
+all_years = list(range(2020, 2061))
+
+new_data = []
+
+for (oecd_itf, type_) in final_results[['OECD_ITF', 'Type']].drop_duplicates().values:
+    for year in all_years:
+        new_data.append({'OECD_ITF': oecd_itf, 'Type': type_, 'Year': year})
+
+interpolation_df = pd.DataFrame(new_data)
+interpolation_df = interpolation_df.merge(final_results, on=['OECD_ITF', 'Type', 'Year'], how='left')
+interpolation_df.loc[~interpolation_df['Year'].isin(years_to_interpolate), 'Vkm'] = np.nan
+
+def polynomial_interpolation(group, degree=2): # Function to apply polynomial interpolation
+
+    known_data = group.dropna(subset=['Vkm'])
+    
+    if known_data.empty:
+        return group
+    
+    X_known = known_data[['Year']].values
+    y_known = known_data['Vkm'].values
+    
+    poly = PolynomialFeatures(degree=degree) # Create polynomial features
+    X_poly = poly.fit_transform(X_known)
+    
+    model = LinearRegression() # Fit the model
+    model.fit(X_poly, y_known)
+
+    X_all = poly.transform(group[['Year']])
+    group['Vkm'] = model.predict(X_all)
+    
+    return group
+
+interpolated_df = interpolation_df.groupby(['OECD_ITF', 'Type']).apply(polynomial_interpolation).reset_index(drop=True) # Apply polynomial interpolation for each (OECD_ITF, Type) group
+
+stocks_base_vkm_exp = stocks_base_vkm_reg.merge(interpolated_df, on=['Type', 'OECD_ITF'], how='left') 
 stocks_base_vkm_exp = stocks_base_vkm_exp[stocks_base_vkm_exp['Year'] >= 2020] 
 stocks_base_vkm_exp = stocks_base_vkm_exp.dropna(subset=['Year'])
 
@@ -421,7 +459,7 @@ vkm_ref.rename(columns={year: str(year) for year in range(2020, 2061)}, inplace=
 vkm_ref = vkm_ref.assign(**{col: vkm_ref[col].astype('float32') for col in vkm_ref.select_dtypes(include=['float64']).columns})
 
 #%%%% Prospective scenarios
-#%%%%% Stock-based scenarios
+#%%%%% Main scenarios
 #%%%%%% Decent stock convergence
 # Global convergence to decent stock levels (stock-driven)
 # Note: Current stock composition continued 
@@ -690,15 +728,21 @@ vkm_sc_shift_change['Change_2025_2060'] = vkm_sc_shift_change['2060'] / vkm_sc_s
 
 stocks_base_vkm_exp_reduct = stocks_base_vkm_exp_copy
 
-vkm_reduct = 0.25 # Percentage of VKM to be reduced by in 2060
+vkm_reduct = {'HI':  0.30, # Percentage of VKM to be reduced by in 2060 (Harvey et al. 2013 assumed -20% for HI, however this is 2050 cmpared to 2007 (by 2025 vkm have increased warranting further reduction)
+              'UMI': 0.20, 
+              'LMI': 0.10,
+              'LI':  0.00}
 
-stocks_base_vkm_exp_reduct['FU'] =          stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['FU_ratio']
-stocks_base_vkm_exp_reduct['Area'] =        stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Area_ratio']
-stocks_base_vkm_exp_reduct['Area_low'] =    stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Area_low_ratio']
-stocks_base_vkm_exp_reduct['Area_high'] =   stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Area_high_ratio']
-stocks_base_vkm_exp_reduct['Stocks'] =      stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Stocks_ratio']
-stocks_base_vkm_exp_reduct['Stocks_low'] =  stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Stocks_low_ratio']
-stocks_base_vkm_exp_reduct['Stocks_high'] = stocks_base_vkm_exp_reduct['Vkm'] * (1-vkm_reduct) * stocks_base_vkm_exp_reduct['Stocks_high_ratio']
+stocks_base_vkm_exp_reduct = pd.merge(stocks_base_vkm_exp_reduct, corresp_regions[['ISO3_CODE', 'region_code']], on=['ISO3_CODE'], how='inner')
+stocks_base_vkm_exp_reduct['Vkm_reduct'] = stocks_base_vkm_exp_reduct['region_code'].map(vkm_reduct)
+
+stocks_base_vkm_exp_reduct['FU'] =          stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['FU_ratio']
+stocks_base_vkm_exp_reduct['Area'] =        stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['Area_ratio']
+stocks_base_vkm_exp_reduct['Area_low'] =    stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['Area_low_ratio']
+stocks_base_vkm_exp_reduct['Area_high'] =   stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['Area_high_ratio']
+stocks_base_vkm_exp_reduct['Stocks'] =      stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['Stocks_ratio']
+stocks_base_vkm_exp_reduct['Stocks_low'] =  stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['Stocks_low_ratio']
+stocks_base_vkm_exp_reduct['Stocks_high'] = stocks_base_vkm_exp_reduct['Vkm'] * (1-stocks_base_vkm_exp_reduct['Vkm_reduct']) * stocks_base_vkm_exp_reduct['Stocks_high_ratio']
 
 stocks_base_vkm_exp_reduct.drop(columns=['FU_ratio', 'Area_ratio', 'Area_low_ratio', 'Area_high_ratio', 'Stocks_ratio', 'Stocks_low_ratio', 'Stocks_high_ratio'], inplace=True)
 
@@ -779,7 +823,8 @@ stocks_forecast_dict = {name: df for name, df in globals().items() if name.start
 for key, df in stocks_forecast_dict.items():
     globals()[key] = df
 
-#%%%%% Car sharing
+#%%%%% Additional scenarios
+#%%%%%% Car sharing
 
 def scenario_process_P4 (stocks_forecast_df, param_value):
     
@@ -809,7 +854,7 @@ for scenario in ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6']:
 
     stocks_forecast_dict[df_name] = scenario_process_P4(stocks_forecast_dict[df_name], param_value)   
 
-#%%%%% Fossil-fuel phase out
+#%%%%%% Fossil-fuel phase out
 
 def scenario_process_P5(stocks_forecast_df, param_value):
 
@@ -1987,14 +2032,14 @@ def plot_stocks_global_inc(global_inc_stocks_ScP2, global_inc_stocks_ScP1, outpu
     accumulated_ScP2 = np.zeros_like(years, dtype=float)
     for i, income_group in enumerate(income):
         plt.fill_between(years, accumulated_ScP2, accumulated_ScP2 + by_income_ScP2[i], 
-                         color=col_inc_list[i], alpha=0.8, label=income_group)
+                          color=col_inc_list[i], alpha=0.8, label=income_group)
         accumulated_ScP2 += by_income_ScP2[i]
 
     accumulated_ScP2 = np.zeros_like(years, dtype=float)
     for i, income_group in enumerate(income):
         plt.plot(years, accumulated_ScP2 + by_income_ScP1[i], 
-                 color=col_inc_list[i], linestyle='--', linewidth=2.5,
-                 marker='o', markersize=4, markerfacecolor='white')
+                  color=col_inc_list[i], linestyle='--', linewidth=2.5,
+                  marker='o', markersize=4, markerfacecolor='white')
         accumulated_ScP2 += by_income_ScP2[i]
 
     plt.title('Global mobility infrastructure', fontsize=font_size_norm + 2)  # Main title
@@ -2026,6 +2071,27 @@ if stocks_forecast_ScP1 is not None and stocks_forecast_ScP2 is not None:
     
 #%%%%%% Stocks by income region (ScP1+ScP2) + Total stocks per scenario overview 
 
+df_dict = {}
+
+for sensit in sensit_levels:
+    
+    df = stocks_forecast_comb.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+
+merged_df = df_dict['mean'].copy()
+
+for scenario in scenarios_to_plot:
+    
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(fig_width * 1.3, fig_height))
 
 # Plot (a) on the left subplot (ax1)
@@ -2053,7 +2119,7 @@ ax1.set_ylim(0, 1550)
 
 # Add label "a" to the left of the title
 ax1.text(-0.1, 1.05, 'a)', transform=ax1.transAxes, fontsize=font_size_norm + 4, 
-         verticalalignment='top', horizontalalignment='right')
+          verticalalignment='top', horizontalalignment='right')
 
 # Plot (b) on the right subplot (ax2)
 years = global_inc_stocks_ScP2.index
@@ -2067,15 +2133,15 @@ accumulated_ScP2 = np.zeros_like(years, dtype=float)
 
 for i, income_group in enumerate(income):
     ax2.fill_between(years, accumulated_ScP2, accumulated_ScP2 + by_income_ScP2[i], 
-                     color=col_inc_list[i], alpha=0.8, label=income_group)
+                      color=col_inc_list[i], alpha=0.8, label=income_group)
     accumulated_ScP2 += by_income_ScP2[i]
 
 accumulated_ScP2 = np.zeros_like(years, dtype=float)
 
 for i, income_group in enumerate(income):
     ax2.plot(years, accumulated_ScP2 + by_income_ScP1[i], 
-             color=col_inc_list[i], linestyle='--', linewidth=2.5,
-             marker='o', markersize=4, markerfacecolor='white')
+              color=col_inc_list[i], linestyle='--', linewidth=2.5,
+              marker='o', markersize=4, markerfacecolor='white')
     accumulated_ScP2 += by_income_ScP2[i]
 
 ax2.set_title('Decent stock convergence scenario', fontsize=font_size_norm + 4)
@@ -2094,7 +2160,7 @@ ax2.set_ylim(0, 1100)
 
 # Add label "b" to the left of the title
 ax2.text(-0.1, 1.05, 'b)', transform=ax2.transAxes, fontsize=font_size_norm + 4, 
-         verticalalignment='top', horizontalalignment='right')
+          verticalalignment='top', horizontalalignment='right')
 
 # Save and show the plot
 output_folder = 'output/figures/scenario_comp'
@@ -2242,6 +2308,77 @@ for scenario_suffix in scenarios_to_plot:
         
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp_line(global_ssp_stocks_p, scenario_name)
+        
+#%%%%%% Scatterplot (stock change in decent stock convergence)
+        
+
+# import seaborn as sns
+
+
+# # Step 1: Filter for the years 2024 and 2060
+# stocks_filtered = stocks_forecast_ScP2[stocks_forecast_ScP2['Year'].isin([2024, 2060])]
+
+# # Step 2: Group by ISO3_CODE and Year, then summarize Stocks
+# stocks_summary = stocks_filtered.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+
+# # Step 3: Merge with the corresp_regions DataFrame to add region_code
+# stocks_summary = stocks_summary.merge(corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
+
+# # Step 4: Pivot to get 2024 and 2060 in separate columns
+# stocks_pivot = stocks_summary.pivot(index='ISO3_CODE', columns='Year', values='Stocks').reset_index()
+
+# # Step 5: Merge region_code into the pivoted dataframe
+# stocks_pivot = stocks_pivot.merge(corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
+
+# # Rename the columns for clarity
+# stocks_pivot.columns = ['ISO3_CODE', 'Stocks_2024', 'Stocks_2060', 'region_code']
+
+# # Step 6: Plot with log-log scale, without trendlines
+
+# # Create figure and axis objects
+# plt.figure(figsize=(8, 8))
+
+# # Scatter plot without trendlines
+# sns.scatterplot(
+#     data=stocks_pivot, 
+#     x='Stocks_2060', 
+#     y='Stocks_2024', 
+#     hue='region_code', 
+#     palette='tab10', 
+#     s=50  # Adjust marker size
+# )
+
+# # Step 7: Add the harmonization line (45-degree line) on the log scale
+# max_value = 1e11
+# min_value = 1e6  # Minimum value for both axes
+# plt.plot([min_value, max_value], [min_value, max_value], 'k--', linewidth=1.5)  # Black dotted line (45°)
+
+# # Step 8: Set log scale for both axes
+# plt.xscale('log')
+# plt.yscale('log')
+
+# # Set axis limits with minimum at 10^6 and maximum at 10^11
+# plt.xlim(min_value, max_value)
+# plt.ylim(min_value, max_value)
+
+# # Ensure equal aspect ratio to maintain square plot
+# plt.gca().set_aspect('equal', adjustable='box')
+
+# # Add labels and title
+# plt.title('Stocks in 2024 vs 2060 by Region (Log-Log Scale with Harmonization Line)')
+# plt.xlabel('Stocks in 2060 (log scale)')
+# plt.ylabel('Stocks in 2024 (log scale)')
+
+# # Show plot
+# plt.tight_layout()
+# plt.show()
+
+
+
+
+
+
+
                 
 #%% Clean-up
 # Delete redundant intermediate variables
