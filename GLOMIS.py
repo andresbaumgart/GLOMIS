@@ -33,6 +33,8 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
+import seaborn as sns
 
 #%% Input 
 
@@ -1161,6 +1163,72 @@ stocks_forecast_MESSAGE.to_csv('output/data/stocks_forecast_MESSAGE.csv', index=
 # zfilt = zfilt[zfilt['Scenario'] == 'ScP3']
 # zfilt = zfilt[zfilt['Sensit'] == 'mean']
 
+# Total stocks and flows in 2024
+
+rslt_global_total_2024 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
+rslt_global_total_2024 = rslt_global_total_2024[rslt_global_total_2024['Year'] == 2024]
+rslt_global_total_2024 = rslt_global_total_2024.groupby(['Scenario', 'Year', 'Sensit'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_total_2024.to_excel('output/data/filter/rslt_global_total_2024.xlsx', index=False)
+
+# Stocks and flows per material in 2024
+
+rslt_global_mat_2024 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
+rslt_global_mat_2024 = rslt_global_mat_2024[rslt_global_mat_2024['Year'] == 2024]
+rslt_global_mat_2024 = rslt_global_mat_2024.groupby(['Scenario', 'Year', 'Sensit', 'Material'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_mat_2024.to_excel('output/data/filter/rslt_global_mat_2024.xlsx', index=False)
+
+# Stocks and flows per type in 2024
+
+rslt_global_type_2024 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
+rslt_global_type_2024 = rslt_global_type_2024[rslt_global_type_2024['Year'] == 2024]
+rslt_global_type_2024 = rslt_global_type_2024.groupby(['Scenario', 'Year', 'Sensit', 'Type'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_type_2024.to_excel('output/data/filter/rslt_global_type_2024.xlsx', index=False)
+
+# Stocks and flows per income region in 2024
+
+rslt_global_region_2024 = stocks_forecast_ScP1[stocks_forecast_ScP1['Year'] == 2024]
+rslt_global_region_2024 = pd.merge(rslt_global_region_2024, corresp_regions, on=['ISO3_CODE'], how='inner')
+rslt_global_region_2024 = rslt_global_region_2024.groupby(['Year', 'Sensit', 'region_code'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_region_2024.to_excel('output/data/filter/rslt_global_region_2024.xlsx', index=False)
+
+# Stocks and flows per material in 2060
+
+rslt_global_mat_2060 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Year'] == 2060]
+rslt_global_mat_2060 = rslt_global_mat_2060.groupby(['Scenario', 'Year', 'Sensit', 'Material'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_mat_2060.to_excel('output/data/filter/rslt_global_mat_2060.xlsx', index=False)
+
+# Stocks and flows per type in 2060
+
+rslt_global_type_2060 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Year'] == 2060]
+rslt_global_type_2060 = rslt_global_type_2060.groupby(['Scenario', 'Year', 'Sensit', 'Type'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_type_2060.to_excel('output/data/filter/rslt_global_type_2060.xlsx', index=False)
+
+# Stocks and flows per income region in 2060 
+
+rslt_global_region_2060_ScP1 = stocks_forecast_ScP1[stocks_forecast_ScP1['Year'] == 2060]
+rslt_global_region_2060_ScP1 = pd.merge(rslt_global_region_2060_ScP1, corresp_regions, on=['ISO3_CODE'], how='inner')
+rslt_global_region_2060_ScP1 = rslt_global_region_2060_ScP1.groupby(['Year', 'Sensit', 'region_code'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_region_2060_ScP1['Scenario'] = 'ScP1'
+
+rslt_global_region_2060_ScP2 = stocks_forecast_ScP2[stocks_forecast_ScP2['Year'] == 2060]
+rslt_global_region_2060_ScP2 = pd.merge(rslt_global_region_2060_ScP2, corresp_regions, on=['ISO3_CODE'], how='inner')
+rslt_global_region_2060_ScP2 = rslt_global_region_2060_ScP2.groupby(['Year', 'Sensit', 'region_code'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_region_2060_ScP2['Scenario'] = 'ScP2'
+
+rslt_global_region_2060_ScP3 = stocks_forecast_ScP3[stocks_forecast_ScP3['Year'] == 2060]
+rslt_global_region_2060_ScP3 = pd.merge(rslt_global_region_2060_ScP3, corresp_regions, on=['ISO3_CODE'], how='inner')
+rslt_global_region_2060_ScP3 = rslt_global_region_2060_ScP3.groupby(['Year', 'Sensit', 'region_code'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_region_2060_ScP3['Scenario'] = 'ScP3'
+
+rslt_global_region_2060_ScP4 = stocks_forecast_ScP4[stocks_forecast_ScP4['Year'] == 2060]
+rslt_global_region_2060_ScP4 = pd.merge(rslt_global_region_2060_ScP4, corresp_regions, on=['ISO3_CODE'], how='inner')
+rslt_global_region_2060_ScP4 = rslt_global_region_2060_ScP4.groupby(['Year', 'Sensit', 'region_code'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_region_2060_ScP4['Scenario'] = 'ScP4'
+
+rslt_global_region_2060_all = pd.concat([rslt_global_region_2060_ScP1, rslt_global_region_2060_ScP2, rslt_global_region_2060_ScP3, rslt_global_region_2060_ScP4], ignore_index=True)
+rslt_global_region_2060_all.to_excel('output/data/filter/rslt_global_region_2060.xlsx', index=False)
+
+
 #%%% Visualisation
 #%%%% Settings
 
@@ -1384,22 +1452,21 @@ sensit_levels = ['low', 'mean', 'high'] # Sensitivities
 scenarios_to_plot = ['ScP1', 'ScP2', 'ScP3', 'ScP4'] # Select which scenarios to show
 
 scenario_labels = { # Select names for scenarios
-    'ScP1': 'REF: Reference',
-    'ScP2': 'DSC: Decent stock convergence',
-    'ScP3': 'MSR: Modal shift to rail',
-    'ScP4': 'MOR: Mobility reduction'}
+    'ScP1': 'Reference',
+    'ScP2': 'Decent stock convergence',
+    'ScP3': 'Modal shift to rail',
+    'ScP4': 'Mobility reduction'}
 
 #%%%% Material stocks
 
 #%%%%% Percentage bars 2024
 
-order_type_pub = ['Low-class roads', 'High-class roads', 'Road bridges, tunnels', 'Other road infrastructure', 'Rail-based infrastructure', 'Airport runways']
+order_type_pub = ['Low-class roads', 'High-class roads', 'Other road infrastructure', 'Rail-based infrastructure', 'Airport runways']
 order_material = ['aggregates', 'asphalt', 'concrete', 'iron_steel', 'aluminum', 'copper', 'other_metals', 'glass', 'paint', 'timber']
 colors = {
     'Low-class roads':           '#810F0F',    
     'High-class roads':          '#B0470C',  
-    'Road bridges, tunnels':     '#C4AA33',  
-    'Other road infrastructure': '#0A9143',  
+    'Other road infrastructure': '#C4AA33',  
     'Rail-based infrastructure': '#0A2D91',  
     'Airport runways':           '#000000',   
     'aggregates':                '#454545',
@@ -2172,7 +2239,7 @@ plt.show()
 
 def aggr_stocks_global_ssp(df):
     
-    global_ssp_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023, 2024])]
+    global_ssp_stocks = df[~df['Year'].isin([2020, 2021, 2022, 2023])]
     global_ssp_stocks = global_ssp_stocks[global_ssp_stocks['Sensit'] == 'mean']
     global_ssp_stocks = pd.merge(global_ssp_stocks, corresp_regions, on=['ISO3_CODE'], how='inner')
     global_ssp_stocks = global_ssp_stocks[['Year', 'Stocks', 'SSP_R12']]
@@ -2273,7 +2340,7 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     ssp = global_ssp_stocks.columns
     by_ssp = global_ssp_stocks.T.values
 
-    idx_2020 = list(years).index(2025)
+    idx_2020 = list(years).index(2024)
     
     indexed_by_ssp = by_ssp / by_ssp[:, idx_2020][:, None]
 
@@ -2289,7 +2356,7 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.title(subtitle, fontsize=font_size_norm)
     plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
     plt.xlabel('Year', fontsize=font_size_norm)
-    plt.ylabel('Indexed Material stocks (relative to 2025)', fontsize=font_size_norm)
+    plt.ylabel('Indexed Material stocks (relative to 2024)', fontsize=font_size_norm)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
@@ -2308,12 +2375,9 @@ for scenario_suffix in scenarios_to_plot:
         
         global_ssp_stocks_p = aggr_stocks_global_ssp(stocks_forecast_p)
         plot_stocks_global_ssp_line(global_ssp_stocks_p, scenario_name)
-        
-#%%%%%% Scatterplot (stock change in decent stock convergence)
-        
-
-# import seaborn as sns
-
+       
+#%%%%% Scatterplot 
+# Stock change in decent stock convergence
 
 # # Step 1: Filter for the years 2024 and 2060
 # stocks_filtered = stocks_forecast_ScP2[stocks_forecast_ScP2['Year'].isin([2024, 2060])]
@@ -2335,61 +2399,120 @@ for scenario_suffix in scenarios_to_plot:
 
 # # Step 6: Plot with log-log scale, without trendlines
 
-# # Create figure and axis objects
-# plt.figure(figsize=(8, 8))
+# # Step 1: Calculate the percentage change between 2024 and 2060
+# stocks_pivot['Percent_Change'] = (stocks_pivot['Stocks_2060'] - stocks_pivot['Stocks_2024']) / stocks_pivot['Stocks_2024'] * 100
 
-# # Scatter plot without trendlines
-# sns.scatterplot(
-#     data=stocks_pivot, 
-#     x='Stocks_2060', 
-#     y='Stocks_2024', 
-#     hue='region_code', 
-#     palette='tab10', 
-#     s=50  # Adjust marker size
-# )
-
-# # Step 7: Add the harmonization line (45-degree line) on the log scale
-# max_value = 1e11
-# min_value = 1e6  # Minimum value for both axes
-# plt.plot([min_value, max_value], [min_value, max_value], 'k--', linewidth=1.5)  # Black dotted line (45°)
-
-# # Step 8: Set log scale for both axes
-# plt.xscale('log')
-# plt.yscale('log')
-
-# # Set axis limits with minimum at 10^6 and maximum at 10^11
-# plt.xlim(min_value, max_value)
-# plt.ylim(min_value, max_value)
-
-# # Ensure equal aspect ratio to maintain square plot
-# plt.gca().set_aspect('equal', adjustable='box')
-
-# # Add labels and title
-# plt.title('Stocks in 2024 vs 2060 by Region (Log-Log Scale with Harmonization Line)')
-# plt.xlabel('Stocks in 2060 (log scale)')
-# plt.ylabel('Stocks in 2024 (log scale)')
-
-# # Show plot
+# # Step 2: Plot the percent change with seaborn
+# plt.figure(figsize=(8, 6))
+# sns.barplot(data=stocks_pivot, x='region_code', y='Percent_Change', palette='tab10')
+# plt.title('Percent Change in Stocks from 2024 to 2060 by Region')
+# plt.xlabel('Region')
+# plt.ylabel('Percent Change in Stocks')
+# plt.xticks(rotation=45)
 # plt.tight_layout()
 # plt.show()
 
+#%%%%% Country bars 
 
+stocks_filtered = stocks_forecast_ScP2[stocks_forecast_ScP2['Year'].isin([2024, 2060])]
+stocks_summary = stocks_filtered.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+stocks_summary = stocks_summary.merge(corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
 
+stocks_pivot = stocks_summary.pivot(index='ISO3_CODE', columns='Year', values='Stocks').reset_index()
+stocks_pivot.columns = ['ISO3_CODE', 'Stocks_2024', 'Stocks_2060']
+stocks_pivot = stocks_pivot.merge(corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
+stocks_pivot['Percentage_Change'] = ((stocks_pivot['Stocks_2060'] - stocks_pivot['Stocks_2024']) / stocks_pivot['Stocks_2024']) * 100
 
+stocks_pivot['Absolute_Change'] = stocks_pivot['Stocks_2060'] - stocks_pivot['Stocks_2024']
+top_30_countries = stocks_pivot.nlargest(25, 'Absolute_Change')
 
+averages = stocks_pivot.groupby('region_code')['Percentage_Change'].mean()
+hi_avg =   averages.get('HI', 0)
+umi_avg =  averages.get('UMI', 0)
+lmi_avg =  averages.get('LMI', 0)
+li_avg =   averages.get('LI', 0)
 
+stocks_pivot_filtered = stocks_pivot[stocks_pivot['Percentage_Change'] >= 940]
 
-                
+def plot_multiplot(width=16, height=8):
+    fig, axs = plt.subplots(1, 2, figsize=(width, height), sharey=False)
+
+    fig.suptitle('Change in material stocks from 2024 to 2060 per country (top 25)', fontsize=font_size_norm+7, y=1.01, fontweight='bold')
+    fig.text(0.5, 0.97, 'under decent stock convergence', ha='center', va='top', fontsize=font_size_norm+7)
+
+    if not stocks_pivot_filtered.empty:
+        
+        sns.barplot(
+            data=stocks_pivot_filtered.sort_values(by='Percentage_Change', ascending=False),
+            x='ISO3_CODE',
+            y='Percentage_Change',
+            hue='region_code',
+            palette=col_inc,
+            dodge=False,
+            ax=axs[0])
+
+        axs[0].axhline(y=hi_avg, color=col_inc['HI'], linestyle='--', linewidth=1.5)
+        axs[0].axhline(y=umi_avg, color=col_inc['UMI'], linestyle='--', linewidth=1.5)
+        axs[0].axhline(y=lmi_avg, color=col_inc['LMI'], linestyle='--', linewidth=1.5)
+        axs[0].axhline(y=li_avg, color=col_inc['LI'], linestyle='--', linewidth=1.5)
+        axs[0].set_title('a) Percentage change', fontsize=font_size_norm+4)
+        axs[0].set_ylabel('Percentage change (%)', fontsize=font_size_norm+2)
+        axs[0].set_xlabel('Country', fontsize=font_size_norm+2)
+        axs[0].tick_params(axis='x', rotation=90, labelsize=font_size_norm)
+        axs[0].tick_params(axis='y', labelsize=font_size_norm+2)
+        axs[0].grid(True, which='both', linestyle='--', linewidth=0.7)
+        axs[0].legend_.remove()
+    
+    else:
+        axs[0].text(0.5, 0.5, 'No Data Available', horizontalalignment='center', verticalalignment='center', fontsize=16, color='red')
+
+    sns.barplot(
+        data=top_30_countries.sort_values(by='Absolute_Change', ascending=False),
+        x='ISO3_CODE',
+        y='Absolute_Change',
+        hue='region_code',
+        palette=col_inc,
+        dodge=False,
+        ax=axs[1])
+
+    axs[1].set_title('b) Absolute', fontsize=font_size_norm+4)
+    axs[1].set_ylabel('Absolute material added (Gt)', fontsize=font_size_norm+2)
+    axs[1].set_xlabel('Country', fontsize=font_size_norm+2)
+    axs[1].tick_params(axis='x', rotation=90, labelsize=font_size_norm)
+    axs[1].tick_params(axis='y', labelsize=font_size_norm+2)
+    axs[1].grid(True, which='both', linestyle='--', linewidth=0.7)
+
+    def format_gigatons(x, pos):
+        return f'{x * 1e-9:.0f}'
+
+    axs[1].yaxis.set_major_formatter(ticker.FuncFormatter(format_gigatons))
+
+    handles, labels = axs[1].get_legend_handles_labels()
+    order = ['HI', 'UMI', 'LMI', 'LI']
+    sorted_handles_labels = sorted(zip(handles, labels), key=lambda x: order.index(x[1]))
+    handles, labels = zip(*sorted_handles_labels)
+    axs[1].legend(handles=handles, labels=labels, title='', fontsize=14, loc='upper right')
+
+    plt.tight_layout()  
+
+    output_folder = 'output/figures/general'
+    plt.savefig(f'{output_folder}/global_mobility_stocks_multiplot.svg', format='svg', bbox_inches='tight')
+    plt.show()
+
+plot_multiplot(width=16, height=8)
+
 #%% Clean-up
 # Delete redundant intermediate variables
 
-variables_to_keep = {'scenarios_overview_stocks',
+variables_to_keep = {'corresp_regions',
+                      'scenarios_overview_stocks',
                       'scenarios_overview_stocks_roads',
                       'scenarios_overview_stocks_rail',
                       'scenarios_overview_flows',
                       'scenarios_overview_flows_exp',
                       'scenarios_overview_flows_maint',
                       'stocks_forecast_comb',
+                      'stocks_forecast_comb_ssp',
                       'stocks_forecast_MESSAGE',
                       'stocks_forecast_ScP1', 
                       'stocks_forecast_ScP2',
