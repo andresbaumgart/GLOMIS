@@ -22,7 +22,9 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 ## Check why in some years, Total stocks - (Maint + Exp) = -512, 512, 1024 (scenario_summary)
 ## Identify actual MI for conventional gas stations (currently approximated)
 ## Back-of-the-envelope add emissions of traffic and construction (incl. transport) based on LCA factors?
+## Maintenance currently doesn't use LT uncertainties: include
 
+## Sc2: Change model so that stocks of high income countries stagnate rather than continue with reference trends - or keep current logic with continued REF growth for countries above 92 t/cap in 2060
 ## Sc3: To-do: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
 ## Sc4: To-do: Vkm are reduced (-25%) leading to less wear of roads and thus longer lifetimes (+50%)
 ## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
@@ -50,37 +52,40 @@ input_invent_other =   pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inven
 
 input_para = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_parameters.xlsx'), sheet_name='data').drop(columns=['Parameter_name']) # Material intensity factors: t/m2 
 
-input_MI_mean =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='MI_mean', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
-input_MI_mean =     input_MI_mean[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'MI'}).rename(columns={'Region': 'Region_MI'}) # average
-input_MI_low =      pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='MI_25', dtype={'Value': 'float32'}) 
-input_MI_low =      input_MI_low[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'MI_low'}).rename(columns={'Region': 'Region_MI'}) # 25th percentile of data
-input_MI_high =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='MI_75', dtype={'Value': 'float32'}) 
-input_MI_high =     input_MI_high[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'MI_high'}).rename(columns={'Region': 'Region_MI'}) # 75th percentile of data
-input_MI =          pd.merge(pd.merge(input_MI_mean, input_MI_low, on=['Region_MI', 'Material', 'Type'], how='inner'), input_MI_high, on=['Region_MI', 'Material', 'Type'], how='inner')
+
+input_MI = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs_NEW.xlsx'), sheet_name='Input_MI', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
+input_MI = input_MI.drop(columns=['Data_name'])
+input_MI = pd.melt(input_MI, id_vars=['Region', 'Type', 'Uncertainty'], var_name='Material', value_name='MI')
+input_MI = input_MI.pivot_table(index=['Region', 'Type', 'Material'], columns='Uncertainty', values='MI').reset_index()
+input_MI = input_MI.rename(columns={'Region': 'Region_MI'})
+input_MI = input_MI.rename(columns={'mean': 'MI'})
+input_MI = input_MI.rename(columns={'low': 'MI_low'})
+input_MI = input_MI.rename(columns={'high': 'MI_high'})
 
 input_MI['MI_low'] =  input_MI[['MI_low', 'MI']].apply(lambda row:  max(row['MI_low'],  0.5 * row['MI']), axis=1) # Lower limit to uncertainty: 75% of mean
 input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.5 * row['MI']), axis=1) # Upper limit to uncertainty: 125% of mean
-input_MI = input_MI.assign(**{col: input_MI[col].astype('float32') for col in input_MI.select_dtypes(include=['float64']).columns})
+input_MI =            input_MI.assign(**{col: input_MI[col].astype('float32') for col in input_MI.select_dtypes(include=['float64']).columns})
 
-input_LT_mean =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='LT_mean', dtype={'Value': 'float32'}) # Lifetime assumptions
-input_LT_mean =     input_LT_mean[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'LT'}).rename(columns={'Region': 'Region_LT'})
-input_LT_low =      pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='LT_min', dtype={'Value': 'float32'})
-input_LT_low =      input_LT_low[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'LT_low'}).rename(columns={'Region': 'Region_LT'})
-input_LT_high =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='LT_max', dtype={'Value': 'float32'}) 
-input_LT_high =     input_LT_high[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'LT_high'}).rename(columns={'Region': 'Region_LT'})
-input_LT =          pd.merge(pd.merge(input_LT_mean, input_LT_low, on=['Region_LT', 'Material', 'Type'], how='inner'), input_LT_high, on=['Region_LT', 'Material', 'Type'], how='inner')
+input_LT = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs_NEW.xlsx'), sheet_name='Input_LT', dtype={'Value': 'float32'}) # Lifetime assumptions
+input_LT = input_LT.drop(columns=['Data_name'])
+input_LT = pd.melt(input_LT, id_vars=['Region', 'Type', 'Uncertainty'], var_name='Material', value_name='LT')
+input_LT = input_LT.pivot_table(index=['Region', 'Type', 'Material'], columns='Uncertainty', values='LT').reset_index()
+input_LT = input_LT.rename(columns={'Region': 'Region_LT'})
+input_LT = input_LT.rename(columns={'mean': 'LT'})
+input_LT = input_LT.rename(columns={'low': 'LT_low'})
+input_LT = input_LT.rename(columns={'high': 'LT_high'})
 
-input_widths =      pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='widths_mean', dtype={'Value': 'float32'}) # Width assumptions (until areas are calculated in GIS)
-input_widths =      input_widths[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'Width'}).rename(columns={'Region': 'Region_widths'}).drop(columns=['Material'])
-input_widths_low =  pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='widths_min', dtype={'Value': 'float32'})
-input_widths_low =  input_widths_low[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'Width_low'}).rename(columns={'Region': 'Region_widths'}).drop(columns=['Material'])
-input_widths_high = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='widths_max', dtype={'Value': 'float32'})
-input_widths_high = input_widths_high[['Region', 'Material', 'Type', 'Value']].rename(columns={'Value': 'Width_high'}).rename(columns={'Region': 'Region_widths'}).drop(columns=['Material'])
-input_widths =      pd.merge(pd.merge(input_widths, input_widths_low, on=['Region_widths', 'Type'], how='inner'), input_widths_high, on=['Region_widths', 'Type'], how='inner')
+input_widths = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs_NEW.xlsx'), sheet_name='Input_Width', dtype={'Value': 'float32'}) # Lifetime assumptions
+input_widths = input_widths.drop(columns=['Data_name'])
+input_widths = input_widths.pivot_table(index=['Region', 'Type'], columns='Uncertainty', values='Value').reset_index()
+input_widths = input_widths.rename(columns={'Region': 'Region_widths'})
+input_widths = input_widths.rename(columns={'mean': 'Width'})
+input_widths = input_widths.rename(columns={'low': 'Width_low'})
+input_widths = input_widths.rename(columns={'high': 'Width_high'})
 
-input_widths['Width_low'] = input_widths[['Width_low', 'Width']].apply(lambda row: max(row['Width_low'], 0.5 * row['Width']), axis=1) # Lower limit to uncertainty: 75% of mean
+input_widths['Width_low'] =  input_widths[['Width_low', 'Width']].apply(lambda row: max(row['Width_low'], 0.5 * row['Width']), axis=1) # Lower limit to uncertainty: 75% of mean
 input_widths['Width_high'] = input_widths[['Width_high', 'Width']].apply(lambda row: min(row['Width_high'], 1.5 * row['Width']), axis=1) # Upper limit to uncertainty: 125% of mean
-input_widths = input_widths.assign(**{col: input_widths[col].astype('float32') for col in input_widths.select_dtypes(include=['float64']).columns})
+input_widths =               input_widths.assign(**{col: input_widths[col].astype('float32') for col in input_widths.select_dtypes(include=['float64']).columns})
 
 #%%% Additional data inputs 
    
@@ -943,7 +948,7 @@ def gradual_increase(year, start_year=2026, end_year=2060, max_increase=1.0): # 
     
     else:
         return 1 + (max_increase - 1) * (year - start_year) / (end_year - start_year)
-
+    
 list_lc = ['road_local', 'road_rural', 'road_local_bridge', 'road_rural_bridge', 'road_local_tunnel', 'road_rural_tunnel']
 list_hc = ['road_motorway', 'road_primary', 'road_secondary', 'road_tertiary', 'road_motorway_bridge', 'road_primary_bridge', 'road_secondary_bridge', 'road_tertiary_bridge', 'road_motorway_tunnel', 'road_primary_tunnel', 'road_secondary_tunnel', 'road_tertiary_tunnel', 'other_runways_asphalt', 'road_parking_surface']
 
@@ -990,7 +995,7 @@ for key in stocks_forecast_dict: # Adapt function depending on Parameter_no in i
     df_before_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] <= 2025]
     df_after_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] > 2025]
     
-    if input_para.loc[input_para['Parameter_no'] == 'C4', scenario_column].values[0] == 'P1':
+    if input_para.loc[input_para['Parameter_no'] == 'C4', scenario_column].values[0] == 'P1': # ERROR OCCURS HERE
         
         input_lt_to_use_before = input_LT
         wc_LT_lc_to_use_before = wc_LT_lc
@@ -1149,19 +1154,64 @@ stocks_forecast_MESSAGE.to_csv('output/data/stocks_forecast_MESSAGE.csv', index=
 #%% Analysis
 #%%% Data filter
 
-# # Scenario-specific filter
-# zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
-# zfilt = zfilt[zfilt['ISO3_CODE'] == 'R12_CHN']
-# zfilt = zfilt[zfilt['Sensit'] == 'mean']
-# zfilt = zfilt[zfilt['Year'] == 2020]
-# zfilt = zfilt[zfilt['Material'] == 'asphalt']
+# Scenario-specific filter
 
-# # Scneario comparison filter
-# zfilt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'rail_railway']
-# zfilt = zfilt[zfilt['ISO3_CODE'] == 'USA']
-# zfilt = zfilt[zfilt['Material'] == 'aggregates']
-# zfilt = zfilt[zfilt['Scenario'] == 'ScP3']
-# zfilt = zfilt[zfilt['Sensit'] == 'mean']
+zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
+zfilt = zfilt[zfilt['ISO3_CODE'] == 'R12_SAS']
+zfilt = zfilt[zfilt['Scenario'] == 'ScP2']
+zfilt = zfilt[zfilt['Year'] == 2024]
+zfilt = zfilt.groupby(['ISO3_CODE', 'Scenario', 'Year'])[['Stocks']].sum().reset_index()
+zfilt['Stocks'] = zfilt['Stocks'] / 1e9 # Gt
+print(zfilt)
+
+
+zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
+zfilt = zfilt[zfilt['Material'] == 'iron_steel']
+zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
+zfilt = zfilt[zfilt['Year'] == 2024]
+zfilt = zfilt.groupby(['Material', 'Scenario', 'Year', 'Type'])[['Stocks']].sum().reset_index()
+zfilt['Stocks'] = zfilt['Stocks'] / 1e9 # Gt
+
+# 2.0717475 Gt: all steel
+
+# Scneario comparison filter
+
+zfilt = stocks_forecast_comb[stocks_forecast_comb['Sensit'] == 'mean']
+zfilt = zfilt[zfilt['ISO3_CODE'] == 'IND']
+zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
+zfilt = zfilt[zfilt['Year'] == 2024]
+# zfilt = zfilt[zfilt['Type'] == 'rail_railway']
+zfilt = zfilt.groupby(['ISO3_CODE', 'Scenario', 'Year'])[['Stocks']].sum().reset_index()
+zfilt['Stocks'] = zfilt['Stocks'] / 1e9 # Gt
+print(zfilt)
+
+# Scneario comparison filter (per capita)
+
+input_pop_2024 = input_pop[input_pop['Year'] == 2024]
+input_pop_2024 = input_pop_2024.rename(columns={'Pop': 'Pop_2024'})
+
+zfilt = stocks_forecast_comb[stocks_forecast_comb['Type'] == 'rail_railway']
+zfilt = zfilt[zfilt['ISO3_CODE'] == 'USA']
+zfilt = zfilt[zfilt['Year'] == 2060]
+zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
+zfilt = zfilt[zfilt['Sensit'] == 'mean']
+zfilt = zfilt.groupby(['ISO3_CODE', 'Type', 'Sensit', 'Year'])[['Stocks']].sum().reset_index()
+zfilt = pd.merge(zfilt, input_pop_2060, on=['ISO3_CODE', 'Year'], how='inner')
+zfilt['Stocks_cap'] = zfilt['Stocks'] / zfilt['Pop_2060'] 
+print(zfilt)
+
+# Top 10 countries with most change in material stocks (2024-2060)
+
+zfilt_2024 = stocks_forecast_comb[(stocks_forecast_comb['Year'] == 2024) & (stocks_forecast_comb['Scenario'] == 'ScP2')]
+zfilt_2060 = stocks_forecast_comb[(stocks_forecast_comb['Year'] == 2060) & (stocks_forecast_comb['Scenario'] == 'ScP2')]
+stocks_2024 = zfilt_2024.groupby(['ISO3_CODE', 'Scenario', 'Year'])[['Stocks']].sum().reset_index()
+stocks_2060 = zfilt_2060.groupby(['ISO3_CODE', 'Scenario', 'Year'])[['Stocks']].sum().reset_index()
+stocks_comparison = pd.merge(stocks_2024, stocks_2060, on=['ISO3_CODE', 'Scenario'], suffixes=('_2024', '_2060'))
+stocks_comparison['Stock_Change_Gt'] = (stocks_comparison['Stocks_2060'] - stocks_comparison['Stocks_2024']) / 1e9
+stocks_comparison['Unit'] = 'Gt'
+stocks_comparison_sorted = stocks_comparison.sort_values(by='Stock_Change_Gt', ascending=False)
+top_10_countries = stocks_comparison_sorted[['ISO3_CODE', 'Scenario', 'Stocks_2024', 'Stocks_2060', 'Stock_Change_Gt', 'Unit']].head(10)
+print(top_10_countries)
 
 # Total stocks and flows in 2024
 
@@ -1228,7 +1278,6 @@ rslt_global_region_2060_ScP4['Scenario'] = 'ScP4'
 rslt_global_region_2060_all = pd.concat([rslt_global_region_2060_ScP1, rslt_global_region_2060_ScP2, rslt_global_region_2060_ScP3, rslt_global_region_2060_ScP4], ignore_index=True)
 rslt_global_region_2060_all.to_excel('output/data/filter/rslt_global_region_2060.xlsx', index=False)
 
-
 #%%% Visualisation
 #%%%% Settings
 
@@ -1245,6 +1294,7 @@ col_mat = {
             'other_metals':             '#BA826B',
     
             'timber':                   '#668738',
+ 	    'plastic':			'#ECAA1A',
             'paint':                    '#ECAA1A'}
 
 ord_mat = [
@@ -1259,6 +1309,7 @@ ord_mat = [
             'other_metals', 
             
             'timber', 
+ 	    'plastic',
             'paint']
 
 # Types
@@ -1411,31 +1462,44 @@ ord_inc = ['HI', 'UMI', 'LMI', 'LI']
 
 # Geographical regions (SSP)
 col_ssp = {
-            'R12_NAM':  '#000000',
-            'R12_WEU':  '#737373',
-            'R12_LAM':  '#664DE0',
-            'R12_CHN':  '#652790',
-            'R12_AFR':  '#9B319B',
-            'R12_SAS':  '#C24C60',
-            'R12_PAS':  '#E67754',
-            'R12_MEA':  '#FFC966',
-            'R12_FSU':  '#DFE859',
-            'R12_EEU':  '#91C954',
-            'R12_PAO':  '#5BC27C',
-            'R12_RCPA': '#62AEBC'}
+              'R12_NAM':  '#333333',
+              'R12_WEU':  '#737373',
+              'R12_LAM':  '#664DE0',
+              'R12_CHN':  '#652790',
+              'R12_AFR':  '#9B319B',
+              'R12_SAS':  '#C24C60',
+              'R12_PAS':  '#E67754',
+              'R12_MEA':  '#FFC966',
+              'R12_FSU':  '#DFE859',
+              'R12_EEU':  '#91C954',
+              'R12_PAO':  '#5BC27C',
+              'R12_RCPA': '#62AEBC'}
 
-ord_ssp = [ 'R12_NAM', 
-            'R12_WEU',
-            'R12_LAM', 
-            'R12_CHN', 
-            'R12_AFR', 
-            'R12_SAS', 
-            'R12_PAS', 
-            'R12_MEA', 
-            'R12_FSU', 
-            'R12_EEU', 
-            'R12_PAO', 
-            'R12_RCPA']
+ord_ssp = [   'R12_NAM', 
+              'R12_WEU',
+              'R12_LAM', 
+              'R12_CHN', 
+              'R12_AFR', 
+              'R12_SAS', 
+              'R12_PAS', 
+              'R12_MEA', 
+              'R12_FSU', 
+              'R12_EEU', 
+              'R12_PAO', 
+              'R12_RCPA']
+
+ord_ssp_box= ['R12_NAM', 
+              'R12_RCPA'
+              'R12_WEU',
+              'R12_PAO'
+              'R12_LAM', 
+              'R12_CHN', 
+              'R12_AFR', 
+              'R12_SAS', 
+              'R12_PAS', 
+              'R12_MEA', 
+              'R12_FSU', 
+              'R12_EEU']
 
 # Additional figure settings
 
@@ -1462,7 +1526,7 @@ scenario_labels = { # Select names for scenarios
 #%%%%% Percentage bars 2024
 
 order_type_pub = ['Low-class roads', 'High-class roads', 'Other road infrastructure', 'Rail-based infrastructure', 'Airport runways']
-order_material = ['aggregates', 'asphalt', 'concrete', 'iron_steel', 'aluminum', 'copper', 'other_metals', 'glass', 'paint', 'timber']
+order_material = ['aggregates', 'asphalt', 'concrete', 'iron_steel', 'aluminum', 'copper', 'other_metals', 'glass', 'paint', 'plastic', 'timber']
 colors = {
     'Low-class roads':           '#810F0F',    
     'High-class roads':          '#B0470C',  
@@ -1477,6 +1541,7 @@ colors = {
     'copper':                    '#000000',
     'other_metals':              '#000000',
     'glass':                     '#000000',
+    'plastic':                   '#000000',
     'paint':                     '#000000',
     'timber':                    '#000000'}
 
@@ -1609,6 +1674,60 @@ plt.ylim(0, 1550)
 
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_stocks_total_small.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%%% Boxplot: t/cap per income region
+
+import matplotlib.gridspec as gridspec
+
+stocks_2024_data_pop_inc = stocks_forecast_ScP1.copy()
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Year'] == 2024]
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Sensit'] == 'mean']
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
+
+input_pop_2024 = input_pop[input_pop['Year'] == 2024]
+stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_inc['Stocks_cap'] = stocks_2024_data_pop_inc['Stocks'] / stocks_2024_data_pop_inc['Pop']
+stocks_2024_data_pop_inc['region_code'] = pd.Categorical(stocks_2024_data_pop_inc['region_code'], categories=ord_inc, ordered=True)
+
+stocks_2024_data_pop_ssp = stocks_forecast_ScP1.copy()
+stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp[stocks_2024_data_pop_ssp['Year'] == 2024]
+stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp[stocks_2024_data_pop_ssp['Sensit'] == 'mean']
+stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+stocks_2024_data_pop_ssp = pd.merge(stocks_2024_data_pop_ssp, corresp_regions[['ISO3_CODE', 'SSP_R12']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_ssp = pd.merge(stocks_2024_data_pop_ssp, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_ssp['Stocks_cap'] = stocks_2024_data_pop_ssp['Stocks'] / stocks_2024_data_pop_ssp['Pop']
+stocks_2024_data_pop_ssp['SSP_R12'] = stocks_2024_data_pop_ssp['SSP_R12'].str.replace('R12_', '')
+median_stocks_cap = stocks_2024_data_pop_ssp.groupby('SSP_R12')['Stocks_cap'].median().reset_index()
+sorted_ssp = median_stocks_cap.sort_values(by='Stocks_cap', ascending=False)['SSP_R12'].tolist()
+stocks_2024_data_pop_ssp['SSP_R12'] = pd.Categorical(stocks_2024_data_pop_ssp['SSP_R12'], categories=sorted_ssp, ordered=True)
+new_palette = {key.replace('R12_', ''): value for key, value in col_ssp.items()}
+
+plt.figure(figsize=(12, 6))
+plt.suptitle('Material stocks per region', fontsize=font_size_norm+8, y=0.94)  # Adjusted y position
+
+gs = gridspec.GridSpec(1, 3, width_ratios=[1, 2, 0])
+
+ax1 = plt.subplot(gs[0:1, 0:1])
+sns.boxplot(x='region_code', y='Stocks_cap', data=stocks_2024_data_pop_inc, order=ord_inc, palette=col_inc)
+ax1.set_ylabel('Per capita stocks [t/cap]', fontsize=font_size_norm)
+ax1.set_title('(a) Income Region', fontsize=font_size_norm + 2)
+ax1.set_ylim(0, 300)
+ax1.grid(axis='y', linestyle='--')
+ax1.set_xlabel('')
+
+ax2 = plt.subplot(gs[0:1, 1:3])
+sns.boxplot(x='SSP_R12', y='Stocks_cap', data=stocks_2024_data_pop_ssp, order=sorted_ssp, palette=new_palette)
+ax2.set_ylabel('Per capita stocks [t/cap]', fontsize=font_size_norm)
+ax2.set_title('(b) SSP Region', fontsize=font_size_norm + 2)
+ax2.set_ylim(0, 300)
+ax2.grid(axis='y', linestyle='--')
+ax2.set_xlabel('')
+
+plt.tight_layout(rect=[0, 0, 1, 0.96])
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/global_mobility_stocks_cap_multiplot.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%%%% Total road-based infrastructure stocks
@@ -1768,6 +1887,57 @@ plt.ylim(0, 65)
 
 output_folder = 'output/figures/scenario_comp'
 plt.savefig(f'{output_folder}/global_mobility_flows_total.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%%% Total flows (cumulative)
+
+df_dict = {}
+
+for sensit in sensit_levels:
+    
+    df = stocks_forecast_comb.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_total'].sum().groupby(level=['Scenario', 'Sensit']).cumsum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_total').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+
+merged_df = df_dict['mean'].copy()
+
+for scenario in scenarios_to_plot:
+    
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+plt.figure(figsize=(fig_width, fig_height))
+
+for scenario in scenarios_to_plot:
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Cumulative material flows (Gt)', fontsize=font_size_norm)
+plt.title('Global mobility infrastructure flows', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
+plt.grid(True)
+
+output_folder = 'output/figures/scenario_comp'
+plt.savefig(f'{output_folder}/global_mobility_flows_total_cum.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%%%% Expansion flows 
@@ -2356,9 +2526,13 @@ def plot_stocks_global_ssp_line(global_ssp_stocks, df_name, output_folder='outpu
     plt.title(subtitle, fontsize=font_size_norm)
     plt.suptitle('Global mobility infrastructure', fontsize=font_size_norm + 2, y=0.95)
     plt.xlabel('Year', fontsize=font_size_norm)
-    plt.ylabel('Indexed Material stocks (relative to 2024)', fontsize=font_size_norm)
+    plt.ylabel('Indexed material stocks (relative to 2024)', fontsize=font_size_norm)
     plt.legend(title='SSP region', loc='center left', bbox_to_anchor=(1, 0.5), fontsize=font_size_norm)
-    plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
+    
+    # Change the x-ticks to the specific years ending in 5 and 0
+    target_ticks = [2025, 2030, 2035, 2040, 2045, 2050, 2055, 2060]
+    plt.xticks(ticks=target_ticks, labels=target_ticks, fontsize=font_size_norm)
+    
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
 
@@ -2437,8 +2611,8 @@ stocks_pivot_filtered = stocks_pivot[stocks_pivot['Percentage_Change'] >= 940]
 def plot_multiplot(width=16, height=8):
     fig, axs = plt.subplots(1, 2, figsize=(width, height), sharey=False)
 
-    fig.suptitle('Change in material stocks from 2024 to 2060 per country (top 25)', fontsize=font_size_norm+7, y=1.01, fontweight='bold')
-    fig.text(0.5, 0.97, 'under decent stock convergence', ha='center', va='top', fontsize=font_size_norm+7)
+    fig.suptitle('Change in material stocks from 2024 to 2060 per country (top 25)', fontsize=font_size_norm+10, y=1.01, fontweight='bold')
+    fig.text(0.5, 0.97, 'under decent stock convergence', ha='center', va='top', fontsize=font_size_norm+10)
 
     if not stocks_pivot_filtered.empty:
         
@@ -2499,7 +2673,7 @@ def plot_multiplot(width=16, height=8):
     plt.savefig(f'{output_folder}/global_mobility_stocks_multiplot.svg', format='svg', bbox_inches='tight')
     plt.show()
 
-plot_multiplot(width=16, height=8)
+plot_multiplot(width=16, height=6.5)
 
 #%% Clean-up
 # Delete redundant intermediate variables
