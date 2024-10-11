@@ -8,26 +8,22 @@ GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
 
 #%% Notes
 
-## Sc3: Limitation: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
-## Sc4: Limitation: Currently assumes 1:1 relationship of lifetime increase and traffic volume reduction
-## Sc4: Limitation: Roads are first reduced due to lower traffic volume, so lifetime increase should not be necessary because traffic remains the same on existing roads (limitation due to using vkm for forecasting road stocks)
-
-# After report
-
-## Describe in report what next steps are, including below
-
-## Uncertainties: add different targets with 92 t/cap as lower bound (200 as upper bound?)
-
+## Maintenance currently doesn't use LT uncertainties: include
 ## Smoothen flows in forecast of reference (smooth ITF data using polynomial 2nd degree trends)
 ## Check why in some years, Total stocks - (Maint + Exp) = -512, 512, 1024 (scenario_summary)
-## Identify actual MI for conventional gas stations (currently approximated)
+## Identify actual MI for conventional fuel station buildings
 ## Back-of-the-envelope add emissions of traffic and construction (incl. transport) based on LCA factors?
-## Maintenance currently doesn't use LT uncertainties: include
+## Uncertainties: add different targets with 92 t/cap as lower bound (200 as upper bound?)
+## Change methods table for OECD category allocation to road types (motorway buses, 2-wheels)
 
 ## Sc2: Change model so that stocks of high income countries stagnate rather than continue with reference trends - or keep current logic with continued REF growth for countries above 92 t/cap in 2060
 ## Sc3: To-do: Add delay in construction (unrealistic to have infrastructure and traffic grow 1:1: see stock growth for USA)
 ## Sc4: To-do: Vkm are reduced (-25%) leading to less wear of roads and thus longer lifetimes (+50%)
 ## Sc5: Currently, prospective stocks in 2060 are set (If set to zero, we would have active demolition) - check
+
+## Sc3: Limitation: If OECD-ITF data is availably at country-level, then modal shifts can be modelled properly; currently only change in shares of stocks per type in total stocks can be depicted
+## Sc4: Limitation: Currently assumes 1:1 relationship of lifetime increase and traffic volume reduction
+## Sc4: Limitation: Roads are first reduced due to lower traffic volume, so lifetime increase should not be necessary because traffic remains the same on existing roads (limitation due to using vkm for forecasting road stocks)
 
 #%% Packages
 
@@ -46,14 +42,12 @@ main_path = os.getcwd()
 
 input_invent_OSM =     pd.read_excel(os.path.join(main_path, 'input/GLOMIS_invent_OSM.xlsx'), sheet_name='data') # OpenStreetMaps (OSM) inventory data
 input_invent_runways = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/data/runways.xlsx'), sheet_name='runways') # OurAirports inventory data 
-input_invent_other =   pd.read_excel(os.path.join(main_path, 'input/GLOMIS_invent_other.xlsx'), sheet_name='data') # Additional inventory data
 
 #%%% Main model parameters 
 
 input_para = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_parameters.xlsx'), sheet_name='data').drop(columns=['Parameter_name']) # Material intensity factors: t/m2 
 
-
-input_MI = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs_NEW.xlsx'), sheet_name='Input_MI', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
+input_MI = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='Input_MI', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
 input_MI = input_MI.drop(columns=['Data_name'])
 input_MI = pd.melt(input_MI, id_vars=['Region', 'Type', 'Uncertainty'], var_name='Material', value_name='MI')
 input_MI = input_MI.pivot_table(index=['Region', 'Type', 'Material'], columns='Uncertainty', values='MI').reset_index()
@@ -66,7 +60,7 @@ input_MI['MI_low'] =  input_MI[['MI_low', 'MI']].apply(lambda row:  max(row['MI_
 input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.5 * row['MI']), axis=1) # Upper limit to uncertainty: 125% of mean
 input_MI =            input_MI.assign(**{col: input_MI[col].astype('float32') for col in input_MI.select_dtypes(include=['float64']).columns})
 
-input_LT = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs_NEW.xlsx'), sheet_name='Input_LT', dtype={'Value': 'float32'}) # Lifetime assumptions
+input_LT = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='Input_LT', dtype={'Value': 'float32'}) # Lifetime assumptions
 input_LT = input_LT.drop(columns=['Data_name'])
 input_LT = pd.melt(input_LT, id_vars=['Region', 'Type', 'Uncertainty'], var_name='Material', value_name='LT')
 input_LT = input_LT.pivot_table(index=['Region', 'Type', 'Material'], columns='Uncertainty', values='LT').reset_index()
@@ -75,7 +69,7 @@ input_LT = input_LT.rename(columns={'mean': 'LT'})
 input_LT = input_LT.rename(columns={'low': 'LT_low'})
 input_LT = input_LT.rename(columns={'high': 'LT_high'})
 
-input_widths = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs_NEW.xlsx'), sheet_name='Input_Width', dtype={'Value': 'float32'}) # Lifetime assumptions
+input_widths = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='Input_Width', dtype={'Value': 'float32'}) # Lifetime assumptions
 input_widths = input_widths.drop(columns=['Data_name'])
 input_widths = input_widths.pivot_table(index=['Region', 'Type'], columns='Uncertainty', values='Value').reset_index()
 input_widths = input_widths.rename(columns={'Region': 'Region_widths'})
@@ -130,9 +124,11 @@ invent_OSM_trans = pd.merge(invent_OSM_trans, corresp_regions[['ISO3_CODE', 'Reg
 invent_OSM_trans = invent_OSM_trans.groupby(['ISO3_CODE', 'Type', 'Region_widths', 'Region_MI', 'FU']).sum().reset_index()
 
 invent_OSM_trans = pd.merge(invent_OSM_trans, input_widths, on=['Region_widths', 'Type'], how='inner')
-invent_OSM_trans['Area'] =      invent_OSM_trans['FU'] * invent_OSM_trans['Width']      # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
+invent_OSM_trans['Area'] =      invent_OSM_trans['FU'] * invent_OSM_trans['Width'] # Calculate areas by multiplying lengths (FU) and widths; area unit = m2 (redundant with OSM update)
 invent_OSM_trans['Area_low'] =  invent_OSM_trans['FU'] * invent_OSM_trans['Width_low']  
 invent_OSM_trans['Area_high'] = invent_OSM_trans['FU'] * invent_OSM_trans['Width_high']
+
+# !!! REPLACE AREA CALCULATION WITH DIRECT AREAS FROM GIS HERE !!!
 
 invent_OSM_stocks = pd.merge(invent_OSM_trans, input_MI, on=['Region_MI', 'Type'], how='inner')
 invent_OSM_stocks['Stocks'] =      invent_OSM_stocks['Area']      * invent_OSM_stocks['MI']      # Calculate material stocks per infrastructure type; stocks unit = metric tons
