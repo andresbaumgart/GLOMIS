@@ -48,7 +48,7 @@ input_invent_runways = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runwa
 input_para = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_parameters.xlsx'), sheet_name='data').drop(columns=['Parameter_name']) # Material intensity factors: t/m2 
 
 input_MI = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='Input_MI', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
-input_MI = input_MI.drop(columns=['Data_name'])
+input_MI = input_MI.drop(columns=['Data_name', 'ISO3_CODE', 'category_OSM'])
 input_MI = pd.melt(input_MI, id_vars=['Region', 'Type', 'Uncertainty'], var_name='Material', value_name='MI')
 input_MI = input_MI.pivot_table(index=['Region', 'Type', 'Material'], columns='Uncertainty', values='MI').reset_index()
 input_MI = input_MI.rename(columns={'Region': 'Region_MI'})
