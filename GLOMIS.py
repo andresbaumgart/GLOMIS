@@ -21,7 +21,7 @@ main_path = os.getcwd()
 
 #%%% Inventory data 
 
-input_OSM_areas_mean = pd.read_parquet(os.path.join(main_path, 'input/global_mobility_infrastructure.parquet'), engine='pyarrow') # OpenStreetMaps areas 
+input_OSM_areas_mean = pd.read_parquet(os.path.join(main_path, 'input/OSM_inputs/global_mobility_infrastructure_by_region.parquet'), engine='pyarrow') # OpenStreetMaps areas 
 input_invent_runways = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/data/runways.xlsx'), sheet_name='runways') # OurAirports inventory data 
 
 #%%% OSM areas and stocks
@@ -124,7 +124,21 @@ input_vkm_mess = input_vkm_mess[['region', 'variable', 'year', 'output_']]
 input_vkm_mess = input_vkm_mess.rename(columns={'output_': 'Vkm'})
 input_vkm_mess = input_vkm_mess.rename(columns={'year': 'Year'})
 input_vkm_mess = input_vkm_mess[input_vkm_mess['region'] != 'R12_GLB']
+
 input_vkm_mess_proxy = pd.read_excel(os.path.join(main_path, 'input/MESSAGEix-Transport/VMT for Glomis (MESSAGEix-Transport #952).xlsx'), sheet_name='Proxy') # Forecasting proxies (infrastructure-specific OECD-ITF indicator combinations)
+
+# Electric mobility (e-vkm)
+input_vkm_e = pd.read_excel(os.path.join(main_path, 'input/MESSAGEix-Transport/VMT for Glomis.xlsx')) # MESSAGEix-Transport electric vkm data
+input_vkm_e = input_vkm_e[input_vkm_e['year'] == 2025] 
+input_vkm_e = input_vkm_e[['region', 'variable', 'year', 'output_']]
+input_vkm_e = input_vkm_e.rename(columns={'output_': 'Vkm'})
+input_vkm_e = input_vkm_e[input_vkm_e['region'] != 'R12_GLB']
+input_vkm_e = input_vkm_e[input_vkm_e['variable'].isin(['Energy Service|Transportation|LDV', 
+                                                        'Energy Service|Transportation|LDV|Transport Vehicle Elc_100', # Electric vehicles
+                                                        'Energy Service|Transportation|LDV|Transport Vehicle Phev_Ptrp'])] # Hybrid (plug-in) vehicles
+input_vkm_e = input_vkm_e.pivot(index='region', columns='variable', values='Vkm').reset_index()
+input_vkm_e['e-share'] = ((input_vkm_e['Energy Service|Transportation|LDV|Transport Vehicle Elc_100'] + input_vkm_e['Energy Service|Transportation|LDV|Transport Vehicle Phev_Ptrp']) / input_vkm_e['Energy Service|Transportation|LDV'])
+input_vkm_e = input_vkm_e[['region', 'e-share']]
 
 # Mean stocks per population density bin
 input_pop_dens_income_ISO = pd.read_excel(os.path.join(main_path, 'input/pop_density/region_country_aggregation.xlsx')) 
@@ -214,6 +228,7 @@ input_vkm_mess = input_vkm_mess.sort_values(by=['region', 'variable', 'Year']).r
 # Complement stocks data with MESSAGEix-Transport vkm data 
 
 def parse_criteria(row): # Define indicator combinations per infrastructure type
+
     criteria = {}
     
     for col in ['variable']:
@@ -222,6 +237,7 @@ def parse_criteria(row): # Define indicator combinations per infrastructure type
     return criteria
 
 def filter_input_vkm(input_vkm_mess, criteria): # Filter data based on definitions above 
+
     mask = pd.Series([True] * len(input_vkm_mess))
     
     for col, values in criteria.items():
@@ -940,19 +956,7 @@ def scenario_process_FPO(stocks_forecast_df, param_value, corresp_regions, regio
     
     return stocks_forecast_df
 
-region_multipliers = { # Region-specific multipliers for 2060 charging stations stocks (calculate based on MESSAGEix shares: region-specific 1/share in 2024: 100% in 2060 divided by current share to reflect increase)
-              'R12_NAM':  20,
-              'R12_WEU':  20,
-              'R12_LAM':  20,
-              'R12_CHN':  20,
-              'R12_AFR':  20,
-              'R12_SAS':  20,
-              'R12_PAS':  20,
-              'R12_MEA':  20,
-              'R12_FSU':  20,
-              'R12_EEU':  20,
-              'R12_PAO':  20,
-              'R12_RCPA': 20}
+region_multipliers = {row['region']: 1 / row['e-share'] for _, row in input_vkm_e.iterrows()} # Region-specific multupliers for charging station demand by 2060: 100% in 2060 divided by current share to reflect increase (multiplier = 1/current share)
 
 for scenario in scenario_list:
     
@@ -2687,7 +2691,7 @@ print(zfilt)
 
 # Type
 zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
-zfilt = zfilt[zfilt['Type'].isin(['Parking_surface', 'Parking_underground', 'Parking_building'])]
+zfilt = zfilt[zfilt['Type'].isin(['Charging_station'])]
 zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
 zfilt = zfilt[zfilt['Year'] == 2024]
 zfilt = zfilt.groupby(['Scenario', 'Year', 'Type'])[['Stocks']].sum().reset_index()
