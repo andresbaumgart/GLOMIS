@@ -1297,18 +1297,18 @@ ord_inc = ['HI', 'UMI', 'LMI', 'LI']
 
 # Geographical regions (SSP)
 col_ssp = {
-            'R12_NAM':  '#333333',
-            'R12_WEU':  '#737373',
-            'R12_LAM':  '#664DE0',
-            'R12_CHN':  '#652790',
-            'R12_AFR':  '#9B319B',
-            'R12_SAS':  '#C24C60',
-            'R12_PAS':  '#E67754',
-            'R12_MEA':  '#FFC966',
-            'R12_FSU':  '#DFE859',
-            'R12_EEU':  '#91C954',
-            'R12_PAO':  '#5BC27C',
-            'R12_RCPA': '#62AEBC'}
+            'R12_NAM':  '#F7F765',
+            'R12_WEU':  '#5DA4B5',
+            'R12_LAM':  '#B3CF92',
+            'R12_CHN':  '#6FA38C',
+            'R12_AFR':  '#F97C30',
+            'R12_SAS':  '#A85B5B',
+            'R12_PAS':  '#8ED5FF',
+            'R12_MEA':  '#FBCF4D',
+            'R12_FSU':  '#D7E67A',
+            'R12_EEU':  '#507BC2',
+            'R12_PAO':  '#FDA743',
+            'R12_RCPA': '#92B6A6'}
 
 ord_ssp = [   
               'R12_NAM', 
@@ -1337,6 +1337,38 @@ ord_ssp_box= [
               'R12_MEA', 
               'R12_FSU', 
               'R12_EEU']
+
+col_scen = {
+              'REFERENCE':               '#0084B9',
+              'STOCK_CONV':              '#FF9B39',
+              'MODAL_SHIFT':             '#38BA55',
+              'MOB_REDUCT':              '#F25058',
+              'CAR_SHARE':               '#66ABC4',
+              'FLEET_ELEC':              '#50BC7E',
+              'DEMAND':                  '#B58AD2',
+              'REFERENCE_SUPPLY':        '#0084B9',
+              'STOCK_CONV_SUPPLY':       '#FF9B39',
+              'MODAL_SHIFT_SUPPLY':      '#38BA55',
+              'MOB_REDUC_SUPPLY':        '#F25058',
+              'CAR_SHARE_SUPPLY':        '#66ABC4',
+              'FLEET_ELEC_SUPPLY':       '#50BC7E',
+              'DEMAND_SUPPLY':           '#B58AD2'}
+
+linetype_scen = {
+              'REFERENCE':               '-',
+              'STOCK_CONV':              '-',
+              'MODAL_SHIFT':             '-',
+              'MOB_REDUCT':              '-',
+              'CAR_SHARE':               '-',
+              'FLEET_ELEC':              '-',
+              'DEMAND':                  '-',
+              'REFERENCE_SUPPLY':        '--',
+              'STOCK_CONV_SUPPLY':       '--',
+              'MODAL_SHIFT_SUPPLY':      '--',
+              'MOB_REDUCT_SUPPLY':       '--',
+              'CAR_SHARE_SUPPLY':        '--',
+              'FLEET_ELEC_SUPPLY':       '--',
+              'DEMAND_SUPPLY':           '--'}
 
 # Additional figure settings
 
@@ -1623,7 +1655,7 @@ gs = gridspec.GridSpec(1, 3, width_ratios=[1, 2, 0])
 ax1 = plt.subplot(gs[0:1, 0:1])
 sns.boxplot(x='region_code', y='Stocks_cap', data=stocks_2024_data_pop_inc, order=ord_inc, palette=col_inc)
 ax1.set_ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
-ax1.set_title('(b) Stocks per income region', fontsize=font_size_norm + 4)
+ax1.set_title('b) Stocks per income region', fontsize=font_size_norm + 4)
 ax1.tick_params(axis='both', labelsize=font_size_norm + 2)
 ax1.set_ylim(0, 300)
 ax1.grid(axis='y', linestyle='--')
@@ -1632,7 +1664,7 @@ ax1.set_xlabel('')
 ax2 = plt.subplot(gs[0:1, 1:3])
 sns.boxplot(x='SSP_R12', y='Stocks_cap', data=stocks_2024_data_pop_ssp, order=sorted_ssp, palette="gray")  # Set to black and white
 ax2.set_ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
-ax2.set_title('(c) Stocks per SSP region', fontsize=font_size_norm + 4)
+ax2.set_title('c) Stocks per SSP region', fontsize=font_size_norm + 4)
 ax2.tick_params(axis='both', labelsize=font_size_norm + 2)
 ax2.set_ylim(0, 300)
 ax2.grid(axis='y', linestyle='--')
@@ -2634,9 +2666,9 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     label_fontsize = 24
 
     ax_lorenz = fig.add_subplot(gs[:, 0])
-    ax_lorenz.plot(lorenz_ScP1_2024['cumShare_Pop'], lorenz_ScP1_2024['cumShare_Stocks'], label=f'2024 - Reference (Gini: {gini_ScP1_2024:.2f})', color='black', linewidth=5)
-    ax_lorenz.plot(lorenz_ScP1_2060['cumShare_Pop'], lorenz_ScP1_2060['cumShare_Stocks'], label=f'2060 - Reference (Gini: {gini_ScP1_2060:.2f})', color='#43A1D3', linewidth=5)
-    ax_lorenz.plot(lorenz_ScP2_2060['cumShare_Pop'], lorenz_ScP2_2060['cumShare_Stocks'], label=f'2060 - Stock convergence (Gini: {gini_ScP2_2060:.2f})', color='#FF982F', linewidth=5)
+    ax_lorenz.plot(lorenz_ScP1_2024['cumShare_Pop'], lorenz_ScP1_2024['cumShare_Stocks'], label=f'2024 - REFERENCE    (Gini: {gini_ScP1_2024:.2f})', color='black', linewidth=5)
+    ax_lorenz.plot(lorenz_ScP1_2060['cumShare_Pop'], lorenz_ScP1_2060['cumShare_Stocks'], label=f'2060 - REFERENCE    (Gini: {gini_ScP1_2060:.2f})', color='#43A1D3', linewidth=5)
+    ax_lorenz.plot(lorenz_ScP2_2060['cumShare_Pop'], lorenz_ScP2_2060['cumShare_Stocks'], label=f'2060 - STOCK_CONV (Gini: {gini_ScP2_2060:.2f})', color='#FF982F', linewidth=5)
     ax_lorenz.plot([0, 1], [0, 1], linestyle='--', color='grey', linewidth=3)
 
     ax_lorenz.set_xlabel('Cumulative share of population (%)', fontsize=axis_fontsize)
@@ -2717,6 +2749,82 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     plt.show()
 
 plot_combined_multiplot_flipped_full_height(width=25, height=12)
+
+#%%%% World map
+
+map_data = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
+map_data = map_data[map_data['Year'] == 2024]
+map_data = map_data[map_data['Scenario'] == 'ScP1']
+map_data = map_data.merge(corresp_types[['Type_new', 'Type_main']], left_on='Type', right_on='Type_new', how='left')
+map_data = map_data.groupby(['ISO3_CODE', 'Scenario', 'Year', 'Type_main'])[['Stocks']].sum().reset_index()
+
+map_data.to_excel("output/figures/stocks_map/SP_R12_pie_chart_data.xlsx", index=False)
+
+import geopandas as gpd
+
+world = gpd.read_file("input/Analysis/ne_110m_admin_0_countries/ne_110m_admin_0_countries.shp")
+world = world.merge(corresp_regions, left_on="ADM0_A3", right_on="ISO3_CODE", how="left")
+
+world.loc[world["ADM0_A3"] == "SSD", "SSP_R12"] = "R12_MEA"
+world = world[world["ADM0_A3"] != "ATA"]
+world["SSP_R12"].fillna("R12_MEA", inplace=True)
+
+fig, ax = plt.subplots(1, 1, figsize=(12, 8))
+world.plot(column="SSP_R12", color=world["SSP_R12"].map(col_ssp), legend=True, ax=ax, edgecolor='grey')
+ax.set_axis_off()
+
+output_folder = 'output/figures/stocks_map'
+plt.savefig(f'{output_folder}/world_map_2024_ScP1.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%% Cumulative emissions
+
+data_emissions = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/MESSAGEix Emissions v3/Emissions_world_v3.xlsx'), sheet_name='Summary',usecols='A:AP', skiprows=89, nrows=15) # MESSAGEix-Materials emissiosn output
+
+data_emissions.drop(columns=[col for col in data_emissions.columns if str(col) in ['2020', '2021', '2022', '2023']], inplace=True)
+
+scenarios = data_emissions["Scenario"].unique()
+
+data_emissions.iloc[:, 1:] = data_emissions.iloc[:, 1:] / 1000  
+
+plt.figure(figsize=(9, 6.5))
+
+for scenario in scenarios:
+    
+    subset = data_emissions[data_emissions["Scenario"] == scenario]
+    line_width = 2.5 if scenario in ["REFERENCE"] else 1.2 
+    
+    plt.plot(subset.columns[1:], subset.iloc[0, 1:], 
+             label=scenario, 
+             color=col_scen.get(scenario, "black"), 
+             linestyle=linetype_scen.get(scenario, "-"),
+             linewidth=line_width)
+    
+plt.axhline(y=25, color='black', linestyle='-', linewidth=1)
+plt.text(x=subset.columns[-25], y=25.6, s='10% of 1.5°C budget', color='black', fontsize=10)
+plt.text(x=subset.columns[-25], y=23.7, s='2.1% of 2.0°C budget', color='black', fontsize=10)
+
+
+plt.ylabel("Cumulative embodied emissions (GtCO2)")
+plt.title("Cumulative embodied emissions in global mobility infrastructure")
+plt.legend(fontsize=9)
+plt.grid(True)
+
+output_folder = 'output/figures/analysis'
+plt.savefig(f'{output_folder}/Fig_5.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+
+
+
+
+
+
+
+
+
+
+
 
 #%%% Data filter
 
