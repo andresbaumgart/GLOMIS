@@ -1244,7 +1244,7 @@ col_typ = {
             'Runways_unpaved':     '#7FDB79',
             
             'Gas_station':         '#A548FF',
-            'Charging_station':    '#8304FF',}
+            'Charging_station':    '#8304FF'}
 
 col_typ_aggr = {
             'Motorway':                 '#000000',
@@ -1330,18 +1330,18 @@ ord_inc = ['HI', 'UMI', 'LMI', 'LI']
 
 # Geographical regions (SSP)
 col_ssp = {
-            'R12_SAS':  '#EA96A3',
-            'R12_AFR':  '#EC8585',
-            'R12_MEA':  '#E19153',
-            'R12_PAS':  '#B79C49',
-            'R12_RCPA': '#98A245',
-            'R12_LAM':  '#60AE48',
-            'R12_CHN':  '#4BAE8A',
+            'R12_PAO':  '#4D9EDA',
+            'R12_WEU':  '#66ACDF',
+            'R12_EEU':  '#6DAEE2',
+            'R12_NAM':  '#4EABBC',
             'R12_FSU':  '#4BABA3',
-            'R12_WEU':  '#4EABBC',
-            'R12_NAM':  '#6DAEE2',
-            'R12_PAO':  '#70A5DF',
-            'R12_EEU':  '#70CADF'}
+            'R12_LAM':  '#4BAE8A',
+            'R12_PAS':  '#60AE48',
+            'R12_MEA':  '#98A245',
+            'R12_CHN':  '#B79C49',
+            'R12_RCPA': '#E19153',
+            'R12_AFR':  '#EC8585',
+            'R12_SAS':  '#EA96A3'}
 
 ord_ssp = [   
               'R12_NAM', 
@@ -1665,83 +1665,6 @@ plt.tight_layout()
 plt.savefig('output/figures/scenario_comp/global_mobility_stocks_total_disagg_income.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%%% Boxplot: t/cap per income region
-
-stocks_2024_data_pop_inc = stocks_forecast_ScP1.copy()
-stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Year'] == 2024]
-stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Sensit'] == 'mean']
-stocks_2024_data_pop_inc = stocks_2024_data_pop_inc.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
-stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
-
-input_pop_2024 = input_pop[input_pop['Year'] == 2024]
-stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
-stocks_2024_data_pop_inc['Stocks_cap'] = stocks_2024_data_pop_inc['Stocks'] / stocks_2024_data_pop_inc['Pop']
-stocks_2024_data_pop_inc['region_code'] = pd.Categorical(stocks_2024_data_pop_inc['region_code'], categories=ord_inc, ordered=True)
-
-stocks_2024_data_pop_ssp = stocks_forecast_ScP1.copy()
-stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp[stocks_2024_data_pop_ssp['Year'] == 2024]
-stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp[stocks_2024_data_pop_ssp['Sensit'] == 'mean']
-stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
-stocks_2024_data_pop_ssp = pd.merge(stocks_2024_data_pop_ssp, corresp_regions[['ISO3_CODE', 'SSP_R12']], on='ISO3_CODE', how='left')
-stocks_2024_data_pop_ssp = pd.merge(stocks_2024_data_pop_ssp, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
-stocks_2024_data_pop_ssp['Stocks_cap'] = stocks_2024_data_pop_ssp['Stocks'] / stocks_2024_data_pop_ssp['Pop']
-stocks_2024_data_pop_ssp['SSP_R12'] = stocks_2024_data_pop_ssp['SSP_R12'].str.replace('R12_', '')
-median_stocks_cap = stocks_2024_data_pop_ssp.groupby('SSP_R12')['Stocks_cap'].median().reset_index()
-sorted_ssp = median_stocks_cap.sort_values(by='Stocks_cap', ascending=False)['SSP_R12'].tolist()
-stocks_2024_data_pop_ssp['SSP_R12'] = pd.Categorical(stocks_2024_data_pop_ssp['SSP_R12'], categories=sorted_ssp, ordered=True)
-new_palette = {key.replace('R12_', ''): value for key, value in col_ssp.items()}
-
-plt.figure(figsize=(12, 6))
-
-gs = gridspec.GridSpec(1, 3, width_ratios=[1, 2, 0])
-
-ax1 = plt.subplot(gs[0:1, 0:1])
-
-boxplot = sns.boxplot(x='region_code', y='Stocks_cap', data=stocks_2024_data_pop_inc, order=ord_inc, palette=col_inc, showfliers=False, width=0.6, ax=ax1)
-
-for patch in boxplot.patches:
-    patch.set_alpha(0.6)  
-
-x_jitter = 0.2  
-x_positions = stocks_2024_data_pop_inc['region_code'].cat.codes + np.random.uniform(-x_jitter, x_jitter, size=len(stocks_2024_data_pop_inc))
-
-ax1.scatter(x_positions, stocks_2024_data_pop_inc['Stocks_cap'], c=stocks_2024_data_pop_inc['region_code'].map(col_inc), alpha=0.7, edgecolor='k', linewidth=0.5, s=30)
-
-ax1.set_xticks(range(len(ord_inc)))
-ax1.set_xticklabels(ord_inc)
-ax1.set_ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
-ax1.set_title('b) Stocks per income region', fontsize=font_size_norm + 4)
-ax1.tick_params(axis='both', labelsize=font_size_norm + 2)
-ax1.set_ylim(0, 300)
-ax1.grid(axis='y', linestyle='--')
-ax1.set_xlabel('')
-
-ax2 = plt.subplot(gs[0:1, 1:3])
-
-boxplot = sns.boxplot(x='SSP_R12', y='Stocks_cap', data=stocks_2024_data_pop_ssp, order=sorted_ssp, palette="gray", showfliers=False, width=0.6, ax=ax2)
-
-for patch in boxplot.patches:
-    patch.set_alpha(0.8)  
-
-x_jitter = 0.2
-x_positions = stocks_2024_data_pop_ssp['SSP_R12'].cat.codes + np.random.uniform(-x_jitter, x_jitter, size=len(stocks_2024_data_pop_ssp))
-
-ax2.scatter(x_positions, stocks_2024_data_pop_ssp['Stocks_cap'], color='black', alpha=0.7, edgecolor='k', linewidth=0.5, s=30)
-
-ax2.set_xticks(range(len(sorted_ssp)))
-ax2.set_xticklabels(sorted_ssp)
-ax2.set_ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
-ax2.set_title('c) Stocks per SSP region', fontsize=font_size_norm + 4)
-ax2.tick_params(axis='both', labelsize=font_size_norm + 2)
-ax2.set_ylim(0, 300)
-ax2.grid(axis='y', linestyle='--')
-ax2.set_xlabel('')
-
-plt.tight_layout(rect=[0, 0, 1, 0.96])
-
-plt.savefig('output/figures/final_plots/fig_boxplots.svg', format='svg', bbox_inches='tight')
-plt.show()
-
 #%%%%% Total road-based infrastructure stocks
 
 df_dict = {}
@@ -2047,7 +1970,7 @@ plt.grid(True)
 plt.savefig('output/figures/scenario_comp/global_mobility_flows_maint.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Disaggregated (mean only)
+#%%%% Disaggregated stocks and flows
 #%%%%% Stocks by material
 
 def aggr_stocks_global_mat(df):
@@ -2350,6 +2273,91 @@ for scenario_suffix in scenarios_to_plot:
         plot_stocks_global_ssp_line(global_ssp_stocks_p, scenario_name)
        
 #%%%% Analytical figures        
+#%%%%% Boxplot: t/cap per income region
+
+stocks_2024_data_pop_inc = stocks_forecast_ScP1.copy()
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Year'] == 2024]
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Sensit'] == 'mean']
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
+
+input_pop_2024 = input_pop[input_pop['Year'] == 2024]
+stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_inc['Stocks_cap'] = stocks_2024_data_pop_inc['Stocks'] / stocks_2024_data_pop_inc['Pop']
+stocks_2024_data_pop_inc['region_code'] = pd.Categorical(stocks_2024_data_pop_inc['region_code'], categories=ord_inc, ordered=True)
+
+stocks_2024_data_pop_ssp = stocks_forecast_ScP1.copy()
+stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp[stocks_2024_data_pop_ssp['Year'] == 2024]
+stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp[stocks_2024_data_pop_ssp['Sensit'] == 'mean']
+stocks_2024_data_pop_ssp = stocks_2024_data_pop_ssp.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+stocks_2024_data_pop_ssp = pd.merge(stocks_2024_data_pop_ssp, corresp_regions[['ISO3_CODE', 'SSP_R12']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_ssp = pd.merge(stocks_2024_data_pop_ssp, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_ssp['Stocks_cap'] = stocks_2024_data_pop_ssp['Stocks'] / stocks_2024_data_pop_ssp['Pop']
+stocks_2024_data_pop_ssp['SSP_R12'] = stocks_2024_data_pop_ssp['SSP_R12'].str.replace('R12_', '')
+
+median_stocks_cap = stocks_2024_data_pop_ssp.groupby('SSP_R12')['Stocks_cap'].median().reset_index()
+sorted_ssp = median_stocks_cap.sort_values(by='Stocks_cap', ascending=False)['SSP_R12'].tolist()
+stocks_2024_data_pop_ssp['SSP_R12'] = pd.Categorical(stocks_2024_data_pop_ssp['SSP_R12'], categories=sorted_ssp, ordered=True)
+
+new_palette = {key.replace('R12_', ''): value for key, value in col_ssp.items()}
+
+plt.figure(figsize=(12, 6))
+gs = gridspec.GridSpec(1, 3, width_ratios=[1, 2, 0])
+
+ax1 = plt.subplot(gs[0:1, 0:1])
+boxplot = sns.boxplot(
+    x='region_code', y='Stocks_cap', 
+    data=stocks_2024_data_pop_inc, 
+    order=ord_inc, 
+    palette=['gray', 'gray', 'gray', 'gray'],  
+    showfliers=False, width=0.6, ax=ax1)
+
+for patch in boxplot.patches:
+    patch.set_alpha(0.6)
+
+x_jitter = 0.2  
+x_positions = stocks_2024_data_pop_inc['region_code'].cat.codes + np.random.uniform(-x_jitter, x_jitter, size=len(stocks_2024_data_pop_inc))
+ax1.scatter(x_positions, stocks_2024_data_pop_inc['Stocks_cap'], color='black', alpha=0.4, edgecolor='k', linewidth=0.5, s=30)
+
+ax1.set_xticks(range(len(ord_inc)))
+ax1.set_xticklabels(ord_inc)
+ax1.set_ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
+ax1.set_title('b) Stocks per income region', fontsize=font_size_norm + 3)
+ax1.tick_params(axis='both', labelsize=font_size_norm + 2)
+ax1.set_ylim(0, 300)
+ax1.grid(axis='y', linestyle='--')
+ax1.set_xlabel('')
+
+ax2 = plt.subplot(gs[0:1, 1:3])
+boxplot = sns.boxplot(
+    x='SSP_R12', y='Stocks_cap', 
+    data=stocks_2024_data_pop_ssp, 
+    order=sorted_ssp, 
+    palette=new_palette,
+    showfliers=False, width=0.6, ax=ax2)
+
+for patch in boxplot.patches:
+    patch.set_alpha(0.8)
+
+x_jitter = 0.2
+x_positions = stocks_2024_data_pop_ssp['SSP_R12'].cat.codes + np.random.uniform(-x_jitter, x_jitter, size=len(stocks_2024_data_pop_ssp))
+scatter_colors = stocks_2024_data_pop_ssp['SSP_R12'].map(new_palette)  
+
+ax2.scatter(x_positions, stocks_2024_data_pop_ssp['Stocks_cap'], color=scatter_colors, alpha=0.7, edgecolor='k', linewidth=0.5, s=30)
+
+ax2.set_xticks(range(len(sorted_ssp)))
+ax2.set_xticklabels(sorted_ssp)
+ax2.set_ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
+ax2.set_title('c) Stocks per SSP region', fontsize=font_size_norm + 3)
+ax2.tick_params(axis='both', labelsize=font_size_norm + 2)
+ax2.set_ylim(0, 300)
+ax2.grid(axis='y', linestyle='--')
+ax2.set_xlabel('')
+
+plt.tight_layout(rect=[0, 0, 1, 0.96])
+plt.savefig('output/figures/final_plots/fig_boxplots.svg', format='svg', bbox_inches='tight')
+plt.show()
+
 #%%%%% Lorenz curve with Gini indicators plus country bars (main drivers of change) – Refeference, StockConv, ModalShift
 
 # Gini 
@@ -2630,7 +2638,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
 
     plt.tight_layout(rect=[0, 0, 0.9, 1])
 
-    plt.savefig('output/figures/final_plots/fig_lorenz_country_bars.svg', format='svg', bbox_inches='tight')
+    plt.savefig('output/figures/analysis/fig_lorenz_country_bars.svg', format='svg', bbox_inches='tight')
     plt.show()
 
 plot_combined_multiplot_flipped_full_height(width=27.5, height=12)
@@ -2742,11 +2750,11 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     fig = plt.figure(figsize=(width, height))
     gs = fig.add_gridspec(2, 3, width_ratios=[2.9, 1.3, 1.3], height_ratios=[1, 1])
 
-    title_fontsize  = 24
-    axis_fontsize   = 24
-    tick_fontsize   = 24
-    legend_fontsize = 24
-    label_fontsize  = 24
+    title_fontsize  = 32
+    axis_fontsize   = 28
+    tick_fontsize   = 26
+    legend_fontsize = 26
+    label_fontsize  = 26
 
     ax_lorenz = fig.add_subplot(gs[:, 0])
     ax_lorenz.plot(lorenz_ScP1_2024['cumShare_Pop'], lorenz_ScP1_2024['cumShare_Stocks'], label=f'2024 - Reference (Gini: {gini_ScP1_2024:.2f})', color='black', linewidth=5)
@@ -2799,8 +2807,8 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
         ax_bar1.axhline(y=li_avg_ScP2 + 0.5, color='black', linewidth=1)  
         ax_bar1.text(x=11.72, y=li_avg_ScP2, s='LI', color='black', fontsize=label_fontsize, va='center', ha='left')
         
-        ax_bar1.set_title('b) Percentage change (StockConv)', fontsize=title_fontsize)
-        ax_bar1.set_ylabel('Change (%)', fontsize=axis_fontsize)
+        ax_bar1.set_title('b) StockConv change', fontsize=title_fontsize)
+        ax_bar1.set_ylabel('Percentage increase (%)', fontsize=axis_fontsize)
         ax_bar1.set_xlabel('')
         ax_bar1.tick_params(axis='x', rotation=90, labelsize=tick_fontsize)
         ax_bar1.tick_params(axis='y', labelsize=tick_fontsize)
@@ -2828,7 +2836,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     
     ax_bar2.set_xticklabels([label.get_text().replace('R12_', '') for label in ax_bar2.get_xticklabels()])
 
-    ax_bar2.set_title('c) Absolute change (StockConv)', fontsize=title_fontsize)
+    ax_bar2.set_title('', fontsize=title_fontsize)
     ax_bar2.set_ylabel('Material added (Gt)', fontsize=axis_fontsize)
     ax_bar2.set_xlabel('')
     ax_bar2.tick_params(axis='x', rotation=90, labelsize=tick_fontsize)
@@ -2868,7 +2876,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
         ax_bar3.axhline(y=li_avg_ScP3 + 0.5, color='black', linewidth=1)  
         ax_bar3.text(x=11.72, y=li_avg_ScP3, s='LI', color='black', fontsize=label_fontsize, va='center', ha='left')
         
-        ax_bar3.set_title('d) Percentage change (ModalShift)', fontsize=title_fontsize)
+        ax_bar3.set_title('c) ModalShift change', fontsize=title_fontsize)
         ax_bar3.set_xlabel('')
         ax_bar3.tick_params(axis='x', rotation=90, labelsize=tick_fontsize)
         ax_bar3.grid(True, which='both', linestyle='--', linewidth=0.7)
@@ -2898,8 +2906,8 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     
     ax_bar4.set_xticklabels([label.get_text().replace('R12_', '') for label in ax_bar4.get_xticklabels()])
 
-    ax_bar4.set_title('e) Absolute change (ModalShift)', fontsize=title_fontsize)
-    ax_bar4.set_ylabel('Material added (Gt)', fontsize=axis_fontsize)
+    ax_bar4.set_title('', fontsize=title_fontsize)
+    ax_bar4.set_ylabel('Cum. material added (Gt)', fontsize=axis_fontsize)
     ax_bar4.set_xlabel('')
     ax_bar4.tick_params(axis='x', rotation=90, labelsize=tick_fontsize)
     ax_bar4.grid(True, which='both', linestyle='--', linewidth=0.7)
@@ -2926,7 +2934,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     ax_bar4.yaxis.set_major_locator(ticker.MaxNLocator(integer=True, prune='lower', nbins=5))
     ax_bar4.yaxis.set_major_formatter(ticker.FuncFormatter(format_gigatons))
 
-    plt.tight_layout(rect=[0, 0, 0.9, 1])
+    plt.tight_layout(rect=[0, 0, 0.95, 1])
 
     plt.savefig('output/figures/final_plots/fig_lorenz_country_bars_ssp.svg', format='svg', bbox_inches='tight')
     plt.show()
@@ -2987,7 +2995,7 @@ fig, ax = plt.subplots(figsize=(0.5, 7))
 fig.subplots_adjust(bottom=0.5)
 
 cbar = mpl.colorbar.ColorbarBase(ax, cmap=cmap, norm=norm, orientation='vertical')
-cbar.set_label('metric tons per capita', fontsize=16)  
+cbar.set_label('Metric tons per capita', fontsize=16)  
 cbar.ax.tick_params(labelsize=15)  
 
 plt.savefig('output/figures/final_plots/fig_map_stocks_legend.svg', format='svg', bbox_inches='tight')
@@ -3034,7 +3042,7 @@ ax.set_ylabel("", fontsize=15)
 ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
 ax.set_yticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=15)  
 
-ax.set_title("c) Cumulative flows material composition", fontsize=18, pad=16)
+ax.set_title("Cumulative flows material composition", fontsize=18, pad=16)
 
 ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)  
 
@@ -3044,7 +3052,65 @@ legend.set_title(None)
 plt.savefig('output/figures/final_plots/fig_cum_flows_mat_share.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Cumulative emissions
+#%%%%% Cumulative emissions (material shares)
+
+data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:E', skiprows=150, nrows=15) # MESSAGEix-Materials emissiosn output
+data_emissions_mat.set_index("Scenario", inplace=True)
+
+custom_colors = {
+    'Asphalt':  '#454545',
+    'Concrete': '#717171',
+    'Steel':    '#882725',  
+    'Aluminum': '#E36669'}
+
+ordered_materials = ['Asphalt', 'Concrete', 'Steel', 'Aluminum']
+
+data_emissions_mat = data_emissions_mat[ordered_materials]
+
+colors = [custom_colors[mat] for mat in ordered_materials]
+
+fig, ax = plt.subplots(figsize=(7, 8.1))
+
+bars = data_emissions_mat.plot(
+    kind='bar', 
+    stacked=True, 
+    color=colors, 
+    ax=ax, 
+    width=0.9, 
+    edgecolor='black', 
+    zorder=3, 
+    alpha=0.75)
+
+ax.set_xticks([])  
+ax.set_xlabel("")
+
+for i, label in enumerate(data_emissions_mat.index):
+    total_height = sum(data_emissions_mat.iloc[i])  
+    ax.text(i, 0.02, label, ha='center', va='bottom', rotation=90, fontsize=15, color='white', zorder=5)
+
+ax.set_ylabel("Share in cumulative embodied emissions", fontsize=16)
+ax.set_ylim(0, 1)
+ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+ax.set_yticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=15)  
+ax.set_title("b) Embodied emissions composition", fontsize=18, pad=16)
+ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)  
+
+legend = ax.legend(
+    loc='upper center', 
+    bbox_to_anchor=(0.5, 0.01), 
+    ncol=4, 
+    frameon=False, 
+    fontsize=14.5, 
+    labelspacing=0,
+    columnspacing=0.5,
+    handletextpad=0.3)
+
+legend.set_title(None)
+
+plt.savefig('output/figures/final_plots/fig_cum_emiss_mat_share.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%%% Cumulative emissions
 
 data_emissions = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:AP', skiprows=89, nrows=15) # MESSAGEix-Materials emissiosn output
 data_emissions.drop(columns=[col for col in data_emissions.columns if str(col) in ['2020', '2021', '2022', '2023']], inplace=True)
@@ -3071,14 +3137,14 @@ plt.text(x=subset.columns[-20], y=25.6, s='10%/1.5°C budget', color='black', fo
 plt.text(x=subset.columns[-20], y=23.7, s='2.1%/2.0°C budget', color='black', fontsize=9)
 
 plt.ylabel("Cumulative embodied emissions (GtCO$_2$)")
-plt.title("d) Cumulative embodied emissions", pad=10)
+plt.title("a) Cumulative embodied emissions", pad=10)
 plt.legend(fontsize=9.2)
 plt.grid(True)
 
 plt.savefig('output/figures/final_plots/fig_cum_emissions.svg', format='svg', bbox_inches='tight')
 plt.show()
 
-#%%%% Heatmap of change per scenario (relative to 2024)
+#%%%%% Heatmap of change per scenario (relative to 2024)
 
 filtered_df = stocks_forecast_comb_ssp[(stocks_forecast_comb_ssp['Sensit'] == 'mean') & (stocks_forecast_comb_ssp['Year'].isin([2024, 2060]))]
 
@@ -3169,17 +3235,20 @@ for i in range(df_pivoted.shape[0]):
         plt.text(j + 0.5, i + 0.5, f"{df_pivoted.iloc[i, j]:.0f}",  
                  ha="center", va="center", color="black", fontsize=9)
 
-ax.hlines([12, 19], *ax.get_xlim(), color='grey', linewidth=1.5)
+rect = plt.Rectangle((0, 0), 1, df_pivoted.shape[0], fill=False, edgecolor='black', linewidth=1)
+ax.add_patch(rect)
+
+ax.hlines([12, 19], *ax.get_xlim(), color='black', linewidth=1)
 
 ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=10)
 
-plt.title('Percentage change in stocks', fontsize=12)
+plt.title('c) Percentage change in stocks', fontsize=12)
 plt.xlabel('')
 plt.ylabel('')
 
 cbar = ax.collections[0].colorbar
 cbar.set_ticks([0, 100, 200, 300, 400, 500])  
-cbar.set_ticklabels([f"0%", f"100%", f"200%", f"300%", f"400%", ">500%"])  
+cbar.set_ticklabels([f"0%", f"100%", f"200%", f"300%", f"400%", "≥500%"])  
 
 plt.savefig('output/figures/final_plots/fig_heatmap_change.svg', format='svg', bbox_inches='tight')
 plt.show()
