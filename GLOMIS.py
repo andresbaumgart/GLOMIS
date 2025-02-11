@@ -1818,6 +1818,34 @@ plt.ylim(0, 75)
 plt.savefig('output/figures/scenario_comp/global_mobility_flows_total.svg', format='svg', bbox_inches='tight')
 plt.show()
 
+# For publication 
+
+plt.figure(figsize=(4, 4))
+
+for scenario in scenarios_to_plot:
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+plt.ylabel('Material flows (Gt/yr)')
+plt.title('a) Global annual material inflows', pad=10)
+plt.legend(fontsize=7.6, labelspacing=0.3, handlelength = 1.2, loc='upper left', )
+plt.grid(True)
+plt.ylim(0, 70)
+
+plt.savefig('output/figures/final_plots/fig_material_flows.svg', format='svg', bbox_inches='tight')
+plt.show()
+
 #%%%%% Total flows (cumulative)
 
 df_dict = {}
@@ -3069,7 +3097,7 @@ data_emissions_mat = data_emissions_mat[ordered_materials]
 
 colors = [custom_colors[mat] for mat in ordered_materials]
 
-fig, ax = plt.subplots(figsize=(7, 8.1))
+fig, ax = plt.subplots(figsize=(6, 8.1))
 
 bars = data_emissions_mat.plot(
     kind='bar', 
@@ -3086,24 +3114,26 @@ ax.set_xlabel("")
 
 for i, label in enumerate(data_emissions_mat.index):
     total_height = sum(data_emissions_mat.iloc[i])  
-    ax.text(i, 0.02, label, ha='center', va='bottom', rotation=90, fontsize=15, color='white', zorder=5)
+    ax.text(i, 0.02, label, ha='center', va='bottom', rotation=90, fontsize=18, color='white', zorder=5)
 
-ax.set_ylabel("Share in cumulative embodied emissions", fontsize=16)
+ax.set_ylabel("Share in cumulative embodied emissions", fontsize=20)
 ax.set_ylim(0, 1)
 ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
-ax.set_yticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=15)  
-ax.set_title("b) Embodied emissions composition", fontsize=18, pad=16)
+ax.set_yticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=18)  
+ax.set_title("c) Emissions composition", fontsize=24, pad=20)
 ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)  
+ax.set_xlim(-0.5, len(data_emissions_mat) - 0.5)
 
 legend = ax.legend(
     loc='upper center', 
     bbox_to_anchor=(0.5, 0.01), 
     ncol=4, 
     frameon=False, 
-    fontsize=14.5, 
+    fontsize=16.5, 
     labelspacing=0,
-    columnspacing=0.5,
-    handletextpad=0.3)
+    columnspacing=0.3,
+    handletextpad=0.2,
+    handlelength=1)
 
 legend.set_title(None)
 
@@ -3119,7 +3149,7 @@ scenarios = data_emissions["Scenario"].unique()
 
 data_emissions.iloc[:, 1:] = data_emissions.iloc[:, 1:] / 1000  
 
-plt.figure(figsize=(5.6, 5.6))
+plt.figure(figsize=(4, 4))
 
 for scenario in scenarios:
     
@@ -3132,13 +3162,13 @@ for scenario in scenarios:
               linestyle=linetype_scen.get(scenario, "-"),
               linewidth=line_width)
     
-plt.axhline(y=25, color='black', linestyle='-', linewidth=2.5)
-plt.text(x=subset.columns[-20], y=25.6, s='10%/1.5°C budget', color='black', fontsize=9)
-plt.text(x=subset.columns[-20], y=23.7, s='2.1%/2.0°C budget', color='black', fontsize=9)
+plt.axhline(y=25, color='black', linestyle='-', linewidth=2)
+plt.text(x=subset.columns[-21], y=25.6, s='', color='black', fontsize=7) # 10% of 1.5°C budget
+plt.text(x=subset.columns[-21], y=23.7, s='', color='black', fontsize=7) # 2.1% of 2.0°C budget
 
 plt.ylabel("Cumulative embodied emissions (GtCO$_2$)")
-plt.title("a) Cumulative embodied emissions", pad=10)
-plt.legend(fontsize=9.2)
+plt.title("b) Cumulative embodied emissions", pad=10)
+plt.legend(fontsize=7.6, labelspacing=0.3, handlelength = 1.2)
 plt.grid(True)
 
 plt.savefig('output/figures/final_plots/fig_cum_emissions.svg', format='svg', bbox_inches='tight')
@@ -3314,6 +3344,7 @@ variables_to_keep = {
 # Scenario-specific filter
 
 # # Region
+
 # zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
 # zfilt = zfilt[zfilt['ISO3_CODE'] == 'R12_SAS']
 # zfilt = zfilt[zfilt['Scenario'] == 'ScP2']
@@ -3323,6 +3354,7 @@ variables_to_keep = {
 # print(zfilt)
 
 # # Material
+
 # zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
 # zfilt = zfilt[zfilt['Material'] == 'iron_steel']
 # zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
@@ -3332,11 +3364,35 @@ variables_to_keep = {
 # print(zfilt)
 
 # # Type
+
 # zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
 # zfilt = zfilt[zfilt['Type'].isin(['Charging_station'])]
 # zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
 # zfilt = zfilt[zfilt['Year'] == 2024]
 # zfilt = zfilt.groupby(['Scenario', 'Year', 'Type'])[['Stocks']].sum().reset_index()
+# zfilt['Stocks'] = zfilt['Stocks'] / 1e9 # Gt
+# print(zfilt)
+
+# Material/Type_pub filter (calcultate share)
+
+# zfilt_corresp = corresp_types[['Type_new', 'Type_pub']]
+# zfilt_corresp = zfilt_corresp.rename(columns={'Type_new': 'Type'})
+
+# zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
+# zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
+# zfilt = zfilt[zfilt['Year'] == 2024]
+# zfilt = zfilt[zfilt['Material'].isin(['iron_steel'])]
+# zfilt = pd.merge(zfilt, zfilt_corresp, on=['Type'], how='inner')
+# zfilt = zfilt[zfilt['Type_pub'].isin(['Rail'])]
+# zfilt = zfilt.groupby(['Scenario', 'Year', 'Material', 'Type_pub'])[['Stocks']].sum().reset_index()
+# zfilt['Stocks'] = zfilt['Stocks'] / 1e9 # Gt
+# print(zfilt)
+
+# zfilt = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Sensit'] == 'mean']
+# zfilt = zfilt[zfilt['Scenario'] == 'ScP1']
+# zfilt = zfilt[zfilt['Year'] == 2024]
+# zfilt = zfilt[zfilt['Material'].isin(['iron_steel'])]
+# zfilt = zfilt.groupby(['Scenario', 'Year', 'Material'])[['Stocks']].sum().reset_index()
 # zfilt['Stocks'] = zfilt['Stocks'] / 1e9 # Gt
 # print(zfilt)
 
