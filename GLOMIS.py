@@ -158,56 +158,57 @@ input_HDI = pd.read_excel(os.path.join(main_path, 'input/additional/HDR23-24_Sta
 invent_OSM_stocks_raw_sum = invent_OSM_stocks_raw.groupby(['ISO3_CODE'])[['Area', 'Stocks']].sum().reset_index()
 input_HDI = pd.merge(input_HDI, invent_OSM_stocks_raw_sum, on=['ISO3_CODE'], how='left')
 
-input_pop_2022 = input_pop[input_pop["Year"] == 2022]
-input_HDI = pd.merge(input_HDI, input_pop_2022, on=['ISO3_CODE'], how='left')
+input_pop_2024 = input_pop[input_pop["Year"] == 2024]
+input_HDI = pd.merge(input_HDI, input_pop_2024, on=['ISO3_CODE'], how='left')
 input_HDI['Area_cap'] = input_HDI['Area'] / input_HDI['Pop']
 input_HDI['Stocks_cap'] = input_HDI['Stocks'] / input_HDI['Pop']
 input_HDI = input_HDI.dropna(subset=['Area_cap'])
 
 # Correlation of HDI and total stocks and total area of mobility infrastructure 
-
 def logarithmic(x, a, b, c):
     return a * np.log(b * x + 1) + c
 
-def plot_correlation(x_data, y_data, xlabel, ylabel, title, hdi_target=0.8): # HDI target = HDI value for which to identify corresponding x-axis value (UNDP identifies 0.8 as high development)
-    
-    popt, _ = curve_fit(logarithmic, x_data, y_data) # Fit the logarithmic model
+def plot_correlation(x_data, y_data, xlabel, ylabel, title, hdi_target=0.8): # Defined as high level (https://hdr.undp.org/data-center/human-development-index#/indicies/HDI)
+    popt, _ = curve_fit(logarithmic, x_data, y_data)  # Fit the logarithmic model
     y_pred = logarithmic(x_data, *popt)
 
-    ss_total = np.sum((y_data - np.mean(y_data))**2) # Calculate R^2
+    ss_total = np.sum((y_data - np.mean(y_data))**2)  # Calculate R^2
     ss_residual = np.sum((y_data - y_pred)**2)
     r_squared = 1 - (ss_residual / ss_total)
     
-    x_value = (np.exp((hdi_target - popt[2]) / popt[0]) - 1) / popt[1] # Calculate the x-value for the given HDI target
+    x_value = (np.exp((hdi_target - popt[2]) / popt[0]) - 1) / popt[1]  # Compute x-value for HDI target
     
-    plt.figure(figsize=(10, 6))
-    plt.scatter(x_data, y_data, color='black', alpha=0.3)
-    plt.plot(np.linspace(x_data.min(), x_data.max(), 200), logarithmic(np.linspace(x_data.min(), x_data.max(), 200), *popt), color='black', linewidth=2)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    ax.scatter(x_data, y_data, color='black', alpha=0.3)
+    ax.plot(np.linspace(x_data.min(), x_data.max(), 200), 
+            logarithmic(np.linspace(x_data.min(), x_data.max(), 200), *popt), 
+            color='black', linewidth=2)
 
     for i, row in input_HDI.iterrows():
-        plt.text(row[x_data.name], row["HDI"], row["ISO3_CODE"], fontsize=8, ha='right')
+        ax.text(row[x_data.name], row["HDI"], row["ISO3_CODE"], fontsize=8, ha='right')
 
     equation = f"$y = {popt[0]:.2f} \cdot \log({popt[1]:.2f} \cdot x + 1) + {popt[2]:.2f}$"
     r_squared_text = f"$R^2 = {r_squared:.4f}$"
-    plt.text(0.95, 0.05, equation, transform=plt.gca().transAxes, fontsize=12, ha='right', va='bottom', color='black')
-    plt.text(0.95, 0.01, r_squared_text, transform=plt.gca().transAxes, fontsize=12, ha='right', va='bottom', color='black')
+    ax.text(0.95, 0.05, equation, transform=ax.transAxes, fontsize=12, ha='right', va='bottom', color='black')
+    ax.text(0.95, 0.01, r_squared_text, transform=ax.transAxes, fontsize=12, ha='right', va='bottom', color='black')
 
     if xlabel == "Stocks per capita [t/cap]":
         label = f"Stocks per capita at HDI = {hdi_target}: {x_value:.2f}"
-        
     elif xlabel == "Area per capita [m2/cap]":
         label = f"Area per capita at HDI = {hdi_target}: {x_value:.2f}"
     
-    plt.text(0.95, 0.15, label, transform=plt.gca().transAxes, fontsize=12, ha='right', va='bottom', color='black')
-    plt.xlabel(xlabel)
-    plt.ylabel(ylabel)
-    plt.title(title)
-    plt.show()
+    ax.text(0.95, 0.15, label, transform=ax.transAxes, fontsize=12, ha='right', va='bottom', color='black')
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    ax.set_title(title)
+    
+    return x_value, fig  
 
-    return x_value
+conv_threshold_area, fig = plot_correlation(input_HDI["Area_cap"], input_HDI["HDI"], "Area per capita [m2/cap]", "HDI", "Correlation of HDI and total infrastructure area")
+fig.savefig('output/figures/analysis/correlation_area_HDI.svg', format="svg")
 
-conv_threshold_area = plot_correlation(input_HDI["Area_cap"], input_HDI["HDI"], "Area per capita [m2/cap]", "HDI", "Correlation of HDI and total infrastructure area")
-conv_threshold_stocks = plot_correlation(input_HDI["Stocks_cap"], input_HDI["HDI"], "Stocks per capita [t/cap]", "HDI", "Correlation of HDI and total infrastructure material stocks")
+conv_threshold_stocks, fig = plot_correlation(input_HDI["Stocks_cap"], input_HDI["HDI"], "Stocks per capita [t/cap]", "HDI", "Correlation of HDI and total infrastructure area")
+fig.savefig('output/figures/analysis/correlation_stocks_HDI.svg', format="svg")
 
 #%% Model
 #%%% Baseline stocks
@@ -436,25 +437,14 @@ vkm_ref = vkm_ref.assign(**{col: vkm_ref[col].astype('float32') for col in vkm_r
 #%%%% Prospective scenarios
 #%%%%% Target-based scenarios
 #%%%%%% Decent stock convergence
-# Global convergence to decent stock levels (stock-driven)
-
-stocks_DSC_cap = stocks_base_vkm_mess.copy() # Calculate and export per capita mean stocks
-stocks_DSC_cap = stocks_DSC_cap.loc[:, ['ISO3_CODE', 'Year', 'Type', 'Material', 'Stocks']]
-stocks_DSC_cap = stocks_DSC_cap.groupby(['Year', 'ISO3_CODE'])['Stocks'].sum().reset_index()
-stocks_DSC_cap = stocks_DSC_cap[stocks_DSC_cap['Year'].isin([2020, 2060])]
-stocks_DSC_cap = stocks_DSC_cap.merge(input_pop, on=['ISO3_CODE', 'Year'], how='left')
-stocks_DSC_cap['Stocks_cap'] = stocks_DSC_cap['Stocks'] / stocks_DSC_cap['Pop']
-    
-stocks_DSC_cap.to_excel('output/data/stocks_DSC_cap.xlsx', index=False)
+# Global convergence to decent stock levels (stock-driven) - area-based
 
 stocks_DSC_calc = stocks_base_vkm_mess.copy()
 stocks_DSC_calc = stocks_DSC_calc.loc[:, ['ISO3_CODE', 'Year', 'Type', 'Material', 'Area', 'Area_low', 'Area_high', 'Stocks', 'Stocks_low', 'Stocks_high']]
 stocks_DSC_calc = stocks_DSC_calc.merge(input_pop, on=['ISO3_CODE', 'Year'], how='left')
 stocks_DSC_calc = stocks_DSC_calc.assign(**{col: stocks_DSC_calc[col].astype('float32') for col in stocks_DSC_calc.select_dtypes(include=['float64']).columns})
 
-columns = ['Area', 'Area_low', 'Area_high', 'Stocks', 'Stocks_low', 'Stocks_high']
-
-for column in columns:
+for column in ['Area', 'Area_low', 'Area_high', 'Stocks', 'Stocks_low', 'Stocks_high']:
     stocks_DSC_calc[f'{column}_cap'] = stocks_DSC_calc[column] / stocks_DSC_calc['Pop']
 
 stocks_DSC_calc_total = stocks_DSC_calc.groupby(['ISO3_CODE', 'Year', 'Pop']).agg(
@@ -465,13 +455,10 @@ stocks_DSC_calc_total = stocks_DSC_calc.groupby(['ISO3_CODE', 'Year', 'Pop']).ag
     Stocks_low_cap_total =  ('Stocks_low_cap',  'sum'),
     Stocks_high_cap_total = ('Stocks_high_cap', 'sum')).reset_index()
 
-stocks_DSC_calc_total[['Area_cap_total', 'Area_low_cap_total', 'Area_high_cap_total', 'Pop']] /= input_MI['Material'].nunique()
-
 stocks_DSC_calc_total = stocks_DSC_calc_total[stocks_DSC_calc_total['Year'] == 2060]
 
 stocks_DSC_calc_shares = stocks_DSC_calc.copy()
 stocks_DSC_calc_shares = stocks_DSC_calc_shares[stocks_DSC_calc_shares['Year'] == 2060]
-stocks_DSC_calc_shares[['Area_cap', 'Area_low_cap', 'Area_high_cap', 'Pop']] /= input_MI['Material'].nunique()
 
 stocks_DSC_calc_shares_t = stocks_DSC_calc_shares.groupby('ISO3_CODE')[['Area_cap', 'Area_low_cap', 'Area_high_cap', 'Stocks_cap', 'Stocks_low_cap', 'Stocks_high_cap']].sum().reset_index()
 stocks_DSC_calc_shares_t = stocks_DSC_calc_shares_t.rename(columns={
@@ -492,16 +479,14 @@ stocks_DSC_calc_shares['Stocks_low_cap_share'] =  stocks_DSC_calc_shares['Stocks
 stocks_DSC_calc_shares['Stocks_high_cap_share'] = stocks_DSC_calc_shares['Stocks_high_cap'] / stocks_DSC_calc_shares['Stocks_high_cap_total']
 
 stocks_DSC_calc_shares = stocks_DSC_calc_shares.loc[:, ['ISO3_CODE', 'Year', 'Pop', 'Type', 'Material', 'Area_cap_share', 'Area_low_cap_share', 'Area_high_cap_share', 'Stocks_cap_share', 'Stocks_low_cap_share', 'Stocks_high_cap_share']]
-stocks_DSC_calc_shares = stocks_DSC_calc_shares
 
 stocks_DSC_calc_ty = stocks_DSC_calc_total.copy()
-
-stocks_DSC_calc_ty.loc[stocks_DSC_calc_ty['Stocks_cap_total'] <= conv_threshold_stocks, 'Stocks_cap_total'] = conv_threshold_stocks # Setting Stocks_cap to threshold for countries that are below threshold in reference 2060 
+stocks_DSC_calc_ty.loc[stocks_DSC_calc_ty['Area_cap_total'] <= conv_threshold_area, 'Area_cap_total'] = conv_threshold_area # Setting Area_cap to threshold for countries that are below threshold in reference 2060 
 
 columns_to_scale = ['Area_cap_total', 'Area_low_cap_total', 'Area_high_cap_total', 'Stocks_cap_total', 'Stocks_low_cap_total', 'Stocks_high_cap_total'] 
 
 for col in columns_to_scale:
-    stocks_DSC_calc_ty[col] = (stocks_DSC_calc_total[col] / stocks_DSC_calc_total['Stocks_cap_total']) * stocks_DSC_calc_ty['Stocks_cap_total'] # Scale Stocks_cap_total 
+    stocks_DSC_calc_ty[col] = (stocks_DSC_calc_total[col] / stocks_DSC_calc_total['Area_cap_total']) * stocks_DSC_calc_ty['Area_cap_total'] # Scale Area_cap_total 
 
 stocks_DSC_calc_ty_disaggr = pd.merge(stocks_DSC_calc_shares, stocks_DSC_calc_ty, on=['ISO3_CODE', 'Year', 'Pop'], how='left')
 stocks_DSC_calc_ty_disaggr['Area_cap'] =        stocks_DSC_calc_ty_disaggr['Area_cap_total']        * stocks_DSC_calc_ty_disaggr['Area_cap_share']
@@ -1528,7 +1513,7 @@ plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
 plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
-plt.ylim(200, 1600)
+plt.ylim(200, 1700)
 
 plt.savefig('output/figures/scenario_comp/global_mobility_stocks_total.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -1560,7 +1545,7 @@ plt.xticks([2030, 2040, 2050, 2060], fontsize=font_size_small)
 plt.yticks(fontsize=font_size_small)
 plt.legend(loc='upper left', fontsize=font_size_small)
 plt.grid(True)
-plt.ylim(0, 1500)
+plt.ylim(0, 1670)
 
 plt.savefig('output/figures/final_plots/fig_stocks_sc.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -1767,7 +1752,7 @@ plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
 plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
-plt.ylim(150, 1400)
+plt.ylim(0, 1450)
 
 plt.savefig('output/figures/scenario_comp/global_mobility_stocks_road.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -1818,6 +1803,7 @@ plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
 plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
+plt.ylim(0, 270)
 
 plt.savefig('output/figures/scenario_comp/global_mobility_stocks_rail.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -1869,14 +1855,14 @@ plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
 plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
-plt.ylim(0, 75)
+plt.ylim(0, 80)
 
 plt.savefig('output/figures/scenario_comp/global_mobility_flows_total.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 # For publication 
 
-plt.figure(figsize=(4, 4))
+plt.figure(figsize=(3, 3))
 
 for scenario in scenarios_to_plot:
     
@@ -1895,9 +1881,9 @@ for scenario in scenarios_to_plot:
 
 plt.ylabel('Material flows (Gt/yr)')
 plt.title('a) Global annual material inflows', pad=10)
-plt.legend(fontsize=7.6, labelspacing=0.3, handlelength = 1.2, loc='upper left', )
+plt.legend(fontsize=8.5, labelspacing=0.3, handlelength = 1.2, loc='upper left', )
 plt.grid(True)
-plt.ylim(0, 70)
+plt.ylim(0, 77)
 
 plt.savefig('output/figures/final_plots/fig_material_flows.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -1999,7 +1985,7 @@ plt.xticks(fontsize=font_size_norm)
 plt.yticks(fontsize=font_size_norm)
 plt.legend(loc='upper left', fontsize=font_size_norm)
 plt.grid(True)
-plt.ylim(0, 50)
+plt.ylim(0, 55)
 
 plt.savefig('output/figures/scenario_comp/global_mobility_flows_exp.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -2089,7 +2075,7 @@ def plot_stocks_global_mat(global_mat_stocks, df_name, output_folder='output/fig
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
-    plt.ylim(0, 1100) 
+    plt.ylim(0, 1400) 
 
     filename = os.path.join(output_folder, f"{df_name}_mat.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -2138,7 +2124,7 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
-    plt.ylim(0, 1100)
+    plt.ylim(0, 1400)
 
     filename = os.path.join(output_folder, f"{df_name}_typ.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -2188,7 +2174,7 @@ def plot_stocks_global_typ(global_typ_stocks, df_name, output_folder='output/fig
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
-    plt.ylim(0, 1100)
+    plt.ylim(0, 1400)
 
     filename = os.path.join(output_folder, f"{df_name}_typ_filt.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -2238,7 +2224,7 @@ def plot_stocks_global_inc(global_inc_stocks, df_name, output_folder='output/fig
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
-    plt.ylim(0, 1100)
+    plt.ylim(0, 1400)
 
     filename = os.path.join(output_folder, f"{df_name}_inc.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -2289,7 +2275,7 @@ def plot_stocks_global_ssp(global_ssp_stocks, df_name, output_folder='output/fig
     plt.xticks(ticks=years[::5], labels=years[::5], fontsize=font_size_norm)
     plt.yticks(fontsize=font_size_norm)
     plt.grid(True)
-    plt.ylim(0, 1100)
+    plt.ylim(0, 1400)
 
     filename = os.path.join(output_folder, f"{df_name}_ssp.svg")
     plt.savefig(filename, format='svg', bbox_inches='tight')
@@ -2772,15 +2758,17 @@ lorenz_ScP3_2060, gini_ScP3_2060 = process_data(2060, 'ScP3')
 
 # Country bars ScP2
 
+spatial_resolution = 'SSP_R12' # Select country (ISO3_CODE) or regional (SSP_R12) resolution
+
 stocks_filtered_ScP2 = stocks_forecast_ScP2[stocks_forecast_ScP2['Year'].isin([2024, 2060])]
 stocks_filtered_ScP2 = stocks_filtered_ScP2.merge(corresp_regions[['ISO3_CODE', 'SSP_R12']], on='ISO3_CODE', how='left')
 
-stocks_summary_ScP2 = stocks_filtered_ScP2.groupby(['SSP_R12', 'Year'])['Stocks'].sum().reset_index()
+stocks_summary_ScP2 = stocks_filtered_ScP2.groupby([spatial_resolution, 'Year'])['Stocks'].sum().reset_index() 
 
 stocks_summary_ScP2_inc = stocks_filtered_ScP2.groupby(['region_code', 'Year'])['Stocks'].sum().reset_index()
 
-stocks_pivot_ScP2 = stocks_summary_ScP2.pivot(index='SSP_R12', columns='Year', values='Stocks').reset_index()
-stocks_pivot_ScP2.columns = ['SSP_R12', 'Stocks_2024', 'Stocks_2060']
+stocks_pivot_ScP2 = stocks_summary_ScP2.pivot(index=spatial_resolution, columns='Year', values='Stocks').reset_index()
+stocks_pivot_ScP2.columns = [spatial_resolution, 'Stocks_2024', 'Stocks_2060']
 stocks_pivot_ScP2['Percentage_Change'] = ((stocks_pivot_ScP2['Stocks_2060'] - stocks_pivot_ScP2['Stocks_2024']) / stocks_pivot_ScP2['Stocks_2024']) * 100
 
 stocks_pivot_ScP2_inc = stocks_summary_ScP2_inc.pivot(index='region_code', columns='Year', values='Stocks').reset_index()
@@ -2789,6 +2777,7 @@ stocks_pivot_ScP2_inc['Percentage_Change'] = ((stocks_pivot_ScP2_inc['Stocks_206
 
 stocks_pivot_ScP2['Absolute_Change'] = stocks_pivot_ScP2['Stocks_2060'] - stocks_pivot_ScP2['Stocks_2024']
 top_countries_ScP2 = stocks_pivot_ScP2.nlargest(12, 'Absolute_Change') 
+top_countries_ScP2
 
 averages_ScP2 = stocks_pivot_ScP2_inc.groupby('region_code')['Percentage_Change'].mean()
 hi_avg_ScP2 =   averages_ScP2.get('HI', 0)
@@ -2800,15 +2789,17 @@ stocks_pivot_filtered_ScP2 = stocks_pivot_ScP2[stocks_pivot_ScP2['Percentage_Cha
 
 # Country bars ScP3
 
+spatial_resolution = 'SSP_R12' # Select country (ISO3_CODE) or regional (SSP_R12) resolution
+
 stocks_filtered_ScP3 = stocks_forecast_ScP3[stocks_forecast_ScP3['Year'].isin([2024, 2060])]
 stocks_filtered_ScP3 = stocks_filtered_ScP3.merge(corresp_regions[['ISO3_CODE', 'SSP_R12']], on='ISO3_CODE', how='left')
 
-stocks_summary_ScP3 = stocks_filtered_ScP3.groupby(['SSP_R12', 'Year'])['Stocks'].sum().reset_index()
+stocks_summary_ScP3 = stocks_filtered_ScP3.groupby([spatial_resolution, 'Year'])['Stocks'].sum().reset_index()
 
 stocks_summary_ScP3_inc = stocks_filtered_ScP3.groupby(['region_code', 'Year'])['Stocks'].sum().reset_index()
 
-stocks_pivot_ScP3 = stocks_summary_ScP3.pivot(index='SSP_R12', columns='Year', values='Stocks').reset_index()
-stocks_pivot_ScP3.columns = ['SSP_R12', 'Stocks_2024', 'Stocks_2060']
+stocks_pivot_ScP3 = stocks_summary_ScP3.pivot(index=spatial_resolution, columns='Year', values='Stocks').reset_index()
+stocks_pivot_ScP3.columns = [spatial_resolution, 'Stocks_2024', 'Stocks_2060']
 stocks_pivot_ScP3['Percentage_Change'] = ((stocks_pivot_ScP3['Stocks_2060'] - stocks_pivot_ScP3['Stocks_2024']) / stocks_pivot_ScP3['Stocks_2024']) * 100
 
 stocks_pivot_ScP3_inc = stocks_summary_ScP3_inc.pivot(index='region_code', columns='Year', values='Stocks').reset_index()
@@ -2817,6 +2808,7 @@ stocks_pivot_ScP3_inc['Percentage_Change'] = ((stocks_pivot_ScP3_inc['Stocks_206
 
 stocks_pivot_ScP3['Absolute_Change'] = stocks_pivot_ScP3['Stocks_2060'] - stocks_pivot_ScP3['Stocks_2024']
 top_countries_ScP3 = stocks_pivot_ScP3.nlargest(12, 'Absolute_Change') 
+top_countries_ScP3
 
 averages_ScP3 = stocks_pivot_ScP3_inc.groupby('region_code')['Percentage_Change'].mean()
 hi_avg_ScP3 =   averages_ScP3.get('HI', 0)
@@ -2863,7 +2855,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
         
         bar1 = sns.barplot(
             data=stocks_pivot_filtered_ScP2.sort_values(by='Percentage_Change', ascending=False),
-            x='SSP_R12',
+            x=spatial_resolution,
             y='Percentage_Change',
             dodge=False,
             ax=ax_bar1,
@@ -2906,7 +2898,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     
     bar2 = sns.barplot(
         data=top_countries_ScP2.sort_values(by='Absolute_Change', ascending=False),
-        x='SSP_R12',
+        x=spatial_resolution,
         y='Absolute_Change',
         dodge=False,
         ax=ax_bar2,
@@ -2932,7 +2924,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
         
         bar3 = sns.barplot(
             data=stocks_pivot_filtered_ScP3.sort_values(by='Percentage_Change', ascending=False),
-            x='SSP_R12',
+            x=spatial_resolution,
             y='Percentage_Change',
             dodge=False,
             ax=ax_bar3,
@@ -2976,7 +2968,7 @@ def plot_combined_multiplot_flipped_full_height(width=20, height=12):
     
     bar4 = sns.barplot(
         data=top_countries_ScP3.sort_values(by='Absolute_Change', ascending=False),
-        x='SSP_R12',
+        x=spatial_resolution,
         y='Absolute_Change',
         dodge=False,
         ax=ax_bar4,
@@ -3152,7 +3144,7 @@ data_emissions_mat = data_emissions_mat[ordered_materials]
 
 colors = [custom_colors[mat] for mat in ordered_materials]
 
-fig, ax = plt.subplots(figsize=(6, 8.1))
+fig, ax = plt.subplots(figsize=(4.5, 4.8))
 
 bars = data_emissions_mat.plot(
     kind='bar', 
@@ -3169,13 +3161,13 @@ ax.set_xlabel("")
 
 for i, label in enumerate(data_emissions_mat.index):
     total_height = sum(data_emissions_mat.iloc[i])  
-    ax.text(i, 0.02, label, ha='center', va='bottom', rotation=90, fontsize=18, color='white', zorder=5)
+    ax.text(i, 0.02, label, ha='center', va='bottom', rotation=90, fontsize=14.5, color='white', zorder=5)
 
-ax.set_ylabel("Share in cumulative embodied emissions", fontsize=20)
+ax.set_ylabel("Share in cum. embodied emissions", fontsize=15)
 ax.set_ylim(0, 1)
 ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
-ax.set_yticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=18)  
-ax.set_title("c) Emissions composition", fontsize=24, pad=20)
+ax.set_yticklabels(["0%", "20%", "40%", "60%", "80%", "100%"], fontsize=14.5)  
+ax.set_title("b) Emissions composition", fontsize=18.5, pad=20)
 ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)  
 ax.set_xlim(-0.5, len(data_emissions_mat) - 0.5)
 
@@ -3184,7 +3176,7 @@ legend = ax.legend(
     bbox_to_anchor=(0.5, 0.01), 
     ncol=4, 
     frameon=False, 
-    fontsize=16.5, 
+    fontsize=13, 
     labelspacing=0,
     columnspacing=0.3,
     handletextpad=0.2,
@@ -3195,6 +3187,84 @@ legend.set_title(None)
 plt.savefig('output/figures/final_plots/fig_cum_emiss_mat_share.svg', format='svg', bbox_inches='tight')
 plt.show()
 
+#%%%%% Cumulative emissions (material shares, absolute)
+
+data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:E', skiprows=167, nrows=15) # MESSAGEix-Materials emissiosn output
+data_emissions_mat.set_index("Scenario", inplace=True)
+
+data_emissions_mat = data_emissions_mat.reset_index()
+data_emissions_mat = data_emissions_mat[~data_emissions_mat['Scenario'].str.contains('CarSharing|FleetElect', na=False)]
+data_emissions_mat = data_emissions_mat.set_index('Scenario')  
+
+custom_colors = {
+    'Asphalt':  '#454545',
+    'Concrete': '#717171',
+    'Steel':    '#882725',  
+    'Aluminum': '#E36669'}
+
+ordered_materials = ['Asphalt', 'Concrete', 'Steel', 'Aluminum']
+
+data_emissions_mat = data_emissions_mat[ordered_materials]
+
+colors = [custom_colors[mat] for mat in ordered_materials]
+
+fig, ax = plt.subplots(figsize=(8, 11))
+
+scaled_data = data_emissions_mat / 1000
+
+bars = scaled_data.plot(
+    kind='bar', 
+    stacked=True, 
+    color=colors, 
+    ax=ax, 
+    width=0.8, 
+    edgecolor='black', 
+    zorder=3, 
+    alpha=0.75)
+
+ax.set_xticks([])  
+ax.set_xlabel("")
+ax.tick_params(axis='y', labelsize=14)
+
+for i, label in enumerate(scaled_data.index):
+    ax.text(i, 0.45, label, ha='center', va='bottom', rotation=90, fontsize=11.5, color='white', zorder=5)  
+
+ax.set_ylabel("Cumulative embodied emissions (GtCO$_2$)", fontsize=15)  
+ax.set_title("b) Material sources of embodied emissions", fontsize=18.5, pad=18)
+ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)  
+ax.set_xlim(-0.5, len(scaled_data) - 0.5)
+ax.set_ylim(0, 35)  
+
+ax.axhline(y=25, color='black', linewidth=1.8, zorder=0)
+
+ax.bar(
+    range(len(scaled_data)), 
+    height=25, 
+    width=0.8, 
+    edgecolor='black', 
+    facecolor='#FFFFFF',  
+    linewidth=1.1, 
+    zorder=2)
+
+handles, labels = ax.get_legend_handles_labels()
+legend = ax.legend(
+    handles[::-1], labels[::-1], 
+    loc='upper right',  
+    bbox_to_anchor=(1, 1.01),  
+    ncol=1,  
+    frameon=False, 
+    fontsize=13, 
+    labelspacing=0,
+    columnspacing=0.3,
+    handletextpad=0.2,
+    handlelength=1)
+
+legend.set_title(None)
+
+plt.savefig('output/figures/final_plots/fig_cum_emiss_mat_share_absolute.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+
 #%%%%% Cumulative emissions
 
 data_emissions = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:AP', skiprows=89, nrows=15) # MESSAGEix-Materials emissiosn output
@@ -3202,9 +3272,11 @@ data_emissions.drop(columns=[col for col in data_emissions.columns if str(col) i
 
 scenarios = data_emissions["Scenario"].unique()
 
+# scenarios = [scenario for scenario in scenarios if scenario not in ['Supply_Reference', 'Supply_StockConv', 'Supply_ModalShift', 'Supply_MobReduct', 'Supply_CarSharing', 'Supply_FleetElect', 'Supply_DemandAll']] # exclude scenarios
+
 data_emissions.iloc[:, 1:] = data_emissions.iloc[:, 1:] / 1000  
 
-plt.figure(figsize=(4, 4))
+plt.figure(figsize=(7.5, 7.5))
 
 for scenario in scenarios:
     
@@ -3217,13 +3289,13 @@ for scenario in scenarios:
               linestyle=linetype_scen.get(scenario, "-"),
               linewidth=line_width)
     
-plt.axhline(y=25, color='black', linestyle='-', linewidth=2)
+plt.axhline(y=25, color='black', linestyle='-', linewidth=1.2)
 plt.text(x=subset.columns[-21], y=25.6, s='', color='black', fontsize=7) # 10% of 1.5°C budget
 plt.text(x=subset.columns[-21], y=23.7, s='', color='black', fontsize=7) # 2.1% of 2.0°C budget
 
 plt.ylabel("Cumulative embodied emissions (GtCO$_2$)")
-plt.title("b) Cumulative embodied emissions", pad=10)
-plt.legend(fontsize=7.6, labelspacing=0.3, handlelength = 1.2)
+plt.title("a) Cumulative embodied emissions (2024-2060)", pad=10)
+plt.legend(fontsize=9.2, labelspacing=0.3, handlelength = 1.2)
 plt.grid(True)
 
 plt.savefig('output/figures/final_plots/fig_cum_emissions.svg', format='svg', bbox_inches='tight')
@@ -3394,6 +3466,12 @@ variables_to_keep = {
     'sns',
     'gpd'}
 
+current_globals = globals().copy()
+
+for var_name in current_globals:
+    if var_name not in variables_to_keep and var_name not in {'__name__', '__doc__', '__builtins__'}:
+        del globals()[var_name]
+
 #%%% Data filter
 
 # Scenario-specific filter
@@ -3492,11 +3570,12 @@ variables_to_keep = {
 
 # # Total stocks and flows in year X (per scenario)
 
-# rslt_global_total_2024 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
-# rslt_global_total_2024 = rslt_global_total_2024[rslt_global_total_2024['Year'] == 2024]
-# rslt_global_total_2024 = rslt_global_total_2024.groupby(['Scenario', 'Year', 'Sensit'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
-# rslt_global_total_2024.to_excel('output/data/filter/rslt_global_total_2024.xlsx', index=False)
-# print(rslt_global_total_2024)
+rslt_global_total_yr = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP3']
+rslt_global_total_yr = rslt_global_total_yr[rslt_global_total_yr['Year'] == 2060]
+rslt_global_total_yr = rslt_global_total_yr.groupby(['Scenario', 'Year', 'Sensit'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_total_yr['Flows_total'] = rslt_global_total_yr['Flows_exp'] + rslt_global_total_yr['Flows_maint'] 
+rslt_global_total_yr.to_excel('output/data/filter/rslt_global_total_yr.xlsx', index=False)
+print(rslt_global_total_yr)
 
 # # Stocks percentage change
 
