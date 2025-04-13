@@ -137,6 +137,16 @@ input_vkm_mess = input_vkm_mess.rename(columns={'output_': 'Vkm'})
 input_vkm_mess = input_vkm_mess.rename(columns={'year': 'Year'})
 input_vkm_mess = input_vkm_mess[input_vkm_mess['region'] != 'R12_GLB']
 
+input_vkm_mess = input_vkm_mess[(input_vkm_mess['Year'] >= 2020) & (input_vkm_mess['Year'] <= 2060)]
+
+years = range(2020, 2061) # Expand data to all years
+all_combinations = pd.MultiIndex.from_product([input_vkm_mess['region'].unique(), input_vkm_mess['variable'].unique(), years], names=['region', 'variable', 'Year'])
+expanded_df = pd.DataFrame(index=all_combinations).reset_index()
+
+input_vkm_mess = pd.merge(expanded_df, input_vkm_mess, how='left', on=['region', 'variable', 'Year'])
+input_vkm_mess['Vkm'] = input_vkm_mess['Vkm'].interpolate() # Linear interpolation of missing years
+input_vkm_mess = input_vkm_mess.sort_values(by=['region', 'variable', 'Year']).reset_index(drop=True)
+
 input_vkm_mess_proxy = pd.read_excel(os.path.join(main_path, 'input/MESSAGEix-Transport/VMT for Glomis (MESSAGEix-Transport #952).xlsx'), sheet_name='Proxy') # Forecasting proxies (infrastructure-specific OECD-ITF indicator combinations)
 
 # Electric mobility (e-vkm)
@@ -276,16 +286,6 @@ stocks_base.to_excel('output/data/stocks_baseline.xlsx', index=False)
 #%%% Stock scenarios
 #%%%% Reference scenario
 # Background reference scenario (stock-driven)
-
-input_vkm_mess = input_vkm_mess[(input_vkm_mess['Year'] >= 2020) & (input_vkm_mess['Year'] <= 2060)]
-
-years = range(2020, 2061) # Expand data to all years
-all_combinations = pd.MultiIndex.from_product([input_vkm_mess['region'].unique(), input_vkm_mess['variable'].unique(), years], names=['region', 'variable', 'Year'])
-expanded_df = pd.DataFrame(index=all_combinations).reset_index()
-
-input_vkm_mess = pd.merge(expanded_df, input_vkm_mess, how='left', on=['region', 'variable', 'Year'])
-input_vkm_mess['Vkm'] = input_vkm_mess['Vkm'].interpolate() # Linear interpolation of missing years
-input_vkm_mess = input_vkm_mess.sort_values(by=['region', 'variable', 'Year']).reset_index(drop=True)
 
 # Complement stocks data with MESSAGEix-Transport vkm data 
 
@@ -1551,7 +1551,16 @@ plt.savefig('output/figures/final_plots/fig_stocks_sc.svg', format='svg', bbox_i
 plt.show()
 
 #%%%%% Total stocks (multiplot: disaggregated by SSP region)
- 
+
+vkm_indexed = input_vkm_mess.copy()
+vkm_indexed['region'] = vkm_indexed['region'].str.replace('R12_', '')
+vkm_indexed = vkm_indexed[vkm_indexed['variable'] != 'Energy Service|Transportation']
+vkm_indexed = vkm_indexed[~vkm_indexed['Year'].isin([2020, 2021, 2022, 2023])]
+vkm_indexed = vkm_indexed.groupby(['region', 'Year'])['Vkm'].sum().reset_index()
+vkm_indexed = vkm_indexed.pivot(index='Year', columns='region', values='Vkm')
+vkm_indexed = vkm_indexed / vkm_indexed.loc[2024]
+vkm_indexed = vkm_indexed.reset_index().melt(id_vars='Year', var_name='region', value_name='Vkm_indexed')
+
 df_dict = {}
 
 regions = ['NAM', 'WEU', 'LAM', 'CHN', 'AFR', 'SAS', 'PAS', 'MEA', 'FSU', 'EEU', 'PAO', 'RCPA']
@@ -1571,22 +1580,17 @@ for ISO3_CODE in regions:
         df_dict[ISO3_CODE][sensit] = df
 
 for ISO3_CODE in df_dict.keys():
-    
     for key in df_dict[ISO3_CODE].keys():
         df_dict[ISO3_CODE][key] = df_dict[ISO3_CODE][key][~df_dict[ISO3_CODE][key]['Year'].isin([2020, 2021, 2022, 2023])]
 
 def index_data(df, scenarios_to_plot):
-    
     df = df.copy()
-    
     for scenario in scenarios_to_plot:
-        
         base_value = df.loc[df['Year'] == 2024, scenario].values[0]
         df[scenario] = df[scenario] / base_value
-        
     return df
 
-def plot_region_data(ISO3_CODE, ax, remove_y_title=False, show_y_title=False, show_x_labels=False, show_tick_labels=False, remove_x_label=False):
+def plot_region_data(ISO3_CODE, ax, vkm_indexed, remove_y_title=False, show_y_title=False, show_x_labels=False, show_tick_labels=False, remove_x_label=False, plot_vkm_dotted=True): # vkm dotted line: if False, reference vkm is shown as dotted line
     
     merged_df = index_data(df_dict[ISO3_CODE]['mean'], scenarios_to_plot)
     
@@ -1594,29 +1598,35 @@ def plot_region_data(ISO3_CODE, ax, remove_y_title=False, show_y_title=False, sh
         scenario_data = merged_df[['Year', scenario]].copy()
         ax.plot(scenario_data['Year'], scenario_data[scenario], linewidth=3)
     
-    ax.set_title(f'{ISO3_CODE}', fontsize=font_size_norm + 8) 
+    if plot_vkm_dotted:
+        vkm_data = vkm_indexed[vkm_indexed['region'] == ISO3_CODE]
+        if not vkm_data.empty:
+            ax.plot(vkm_data['Year'], vkm_data['Vkm_indexed'], linestyle='--', linewidth=2, color='black')
+    
+    ax.set_title(f'{ISO3_CODE}', fontsize=font_size_norm + 8)
     
     if show_y_title:
-        ax.set_ylabel('Stocks', fontsize=font_size_norm + 7) 
-        
-    ax.tick_params(axis='both', labelsize=font_size_norm + 7)  
-    ax.grid(True)
+        ax.set_ylabel('Stocks', fontsize=font_size_norm + 7)
     
+    ax.tick_params(axis='both', labelsize=font_size_norm + 7)
+    ax.grid(True)
+
     if show_x_labels:
         ax.set_xlabel('Year', fontsize=font_size_norm + 7)
     else:
-        ax.set_xlabel('')  
+        ax.set_xlabel('')
 
     if not show_tick_labels:
-        ax.set_xticklabels([])  
-        ax.set_yticklabels([])  
-    
+        ax.set_xticklabels([])
+        ax.set_yticklabels([])
+
     if remove_x_label:
-        ax.set_xlabel('') 
+        ax.set_xlabel('')
 
     ax.legend().set_visible(False)
+    ax.get_legend().set_visible(False)
 
-fig, axs = plt.subplots(4, 3, figsize=(10, 10))  
+fig, axs = plt.subplots(4, 3, figsize=(10, 10))
 axs = axs.flatten()
 
 for i, ISO3_CODE in enumerate(regions): 
@@ -1626,16 +1636,46 @@ for i, ISO3_CODE in enumerate(regions):
     show_tick_labels = (i >= 9)
     remove_x_label = (i >= 9)
     
-    plot_region_data(ISO3_CODE, axs[i], remove_y_title=(i % 3 != 0), show_y_title=show_y_title, show_x_labels=show_x_labels, show_tick_labels=show_tick_labels, remove_x_label=remove_x_label)
+    plot_region_data(
+        ISO3_CODE,
+        axs[i],
+        vkm_indexed,
+        remove_y_title=(i % 3 != 0),
+        show_y_title=show_y_title,
+        show_x_labels=show_x_labels,
+        show_tick_labels=show_tick_labels,
+        remove_x_label=remove_x_label,
+        plot_vkm_dotted=False)
 
     axs[i].yaxis.set_major_formatter(ticker.FuncFormatter(lambda x, pos: f'{x:.2f}'))
 
 fig.suptitle('b) Indexed regional material stocks change (2024 = 1)', fontsize=font_size_norm + 10, y=1.01)
 
 plt.tight_layout()
-
 plt.savefig('output/figures/final_plots/fig_stocks_sc_SSP_index.svg', format='svg', bbox_inches='tight')
 plt.show()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 #%%%%% Total stocks (multiplot: disaggregated by income region)
  
@@ -3235,11 +3275,11 @@ ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)
 ax.set_xlim(-0.5, len(scaled_data) - 0.5)
 ax.set_ylim(0, 35)  
 
-ax.axhline(y=25, color='black', linewidth=1.8, zorder=0)
+ax.axhline(y=((250-37.3-37.6)*0.1), color='black', linewidth=1.8, zorder=0) # Correct budget for 2023/24 emissions
 
 ax.bar(
     range(len(scaled_data)), 
-    height=25, 
+    height=((250-37.3-37.6)*0.1), # Correct budget for 2023/24 emissions
     width=0.8, 
     edgecolor='black', 
     facecolor='#FFFFFF',  
@@ -3289,7 +3329,7 @@ for scenario in scenarios:
               linestyle=linetype_scen.get(scenario, "-"),
               linewidth=line_width)
     
-plt.axhline(y=25, color='black', linestyle='-', linewidth=1.2)
+plt.axhline(y=((250-37.3-37.6)*0.1), color='black', linestyle='-', linewidth=1.2) # Correct budget for 2023/24 emissions
 plt.text(x=subset.columns[-21], y=25.6, s='', color='black', fontsize=7) # 10% of 1.5°C budget
 plt.text(x=subset.columns[-21], y=23.7, s='', color='black', fontsize=7) # 2.1% of 2.0°C budget
 
@@ -3570,12 +3610,12 @@ for var_name in current_globals:
 
 # # Total stocks and flows in year X (per scenario)
 
-rslt_global_total_yr = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP3']
-rslt_global_total_yr = rslt_global_total_yr[rslt_global_total_yr['Year'] == 2060]
-rslt_global_total_yr = rslt_global_total_yr.groupby(['Scenario', 'Year', 'Sensit'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
-rslt_global_total_yr['Flows_total'] = rslt_global_total_yr['Flows_exp'] + rslt_global_total_yr['Flows_maint'] 
-rslt_global_total_yr.to_excel('output/data/filter/rslt_global_total_yr.xlsx', index=False)
-print(rslt_global_total_yr)
+# rslt_global_total_yr = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
+# rslt_global_total_yr = rslt_global_total_yr[rslt_global_total_yr['Year'] == 2060]
+# rslt_global_total_yr = rslt_global_total_yr.groupby(['Scenario', 'Year', 'Sensit'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+# rslt_global_total_yr['Flows_total'] = rslt_global_total_yr['Flows_exp'] + rslt_global_total_yr['Flows_maint'] 
+# rslt_global_total_yr.to_excel('output/data/filter/rslt_global_total_yr.xlsx', index=False)
+# print(rslt_global_total_yr)
 
 # # Stocks percentage change
 
