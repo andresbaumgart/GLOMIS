@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2025-04-10T10:23:21.968414</dc:date>
+    <dc:date>2025-04-16T14:19:46.477010</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -38,23 +38,23 @@ z
 " style="fill: #ffffff"/>
    </g>
    <image xlink:href="data:image/png;base64,
-iVBORw0KGgoAAAANSUhEUgAAABwAAADACAYAAAAX8QPAAAAA/UlEQVR4nO3YgQ3CMAxEUTdi/43TMAPSx6qv3ws8+bgkwHXOOdU4qxOrqvo0L9gPGik+RoqPkeKTH2n+hkY6HzRSfIxUUFDw/9N/09z33QsaKQ4aKT0vePGNVPD5YPxdKhgA2lLB54O2VPD5oC0V/BlsL01+S410Prj37gXdcD7owcdBI8VBN5wPGikO+jzhYH6kfonCQVuKg/mR+jzNB40UBz0WOJi/oZHOB40UB40UB40UB40UB/2Nj4O2FAfzW9pemvxI81uaf9PktzT/XwxbioNGioMe/Plg/meYv2F+pN6l88H8lloaHPQuxcH8DbvBa63VKvZvWFWt4hdkphMJlx4jgAAAAABJRU5ErkJggg==" id="imagea84298180b" transform="scale(1 -1) translate(0 -192)" x="7" y="-6" width="28" height="192"/>
+iVBORw0KGgoAAAANSUhEUgAAABwAAADACAYAAAAX8QPAAAAA/UlEQVR4nO3YgQ3CMAxEUTdi/43TMAPSx6qv3ws8+bgkwHXOOdU4qxOrqvo0L9gPGik+RoqPkeKTH2n+hkY6HzRSfIxUUFDw/9N/09z33QsaKQ4aKT0vePGNVPD5YPxdKhgA2lLB54O2VPD5oC0V/BlsL01+S410Prj37gXdcD7owcdBI8VBN5wPGikO+jzhYH6kfonCQVuKg/mR+jzNB40UBz0WOJi/oZHOB40UB40UB40UB40UB/2Nj4O2FAfzW9pemvxI81uaf9PktzT/XwxbioNGioMe/Plg/meYv2F+pN6l88H8lloaHPQuxcH8DbvBa63VKvZvWFWt4hdkphMJlx4jgAAAAABJRU5ErkJggg==" id="imageac83ae6104" transform="scale(1 -1) translate(0 -192)" x="7" y="-6" width="28" height="192"/>
    <g id="matplotlib.axis_1"/>
    <g id="matplotlib.axis_2">
     <g id="ytick_1">
      <g id="line2d_1">
       <defs>
-       <path id="m336f797b36" d="M 0 0 
+       <path id="mf9fe27ae86" d="M 0 0 
 L 3.5 0 
 " style="stroke: #000000; stroke-width: 0.8"/>
       </defs>
       <g>
-       <use xlink:href="#m336f797b36" x="35.1" y="153.006669" style="stroke: #000000; stroke-width: 0.8"/>
+       <use xlink:href="#mf9fe27ae86" x="35.1" y="157.674685" style="stroke: #000000; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_1">
       <!-- 50 -->
-      <g transform="translate(42.1 158.705497) scale(0.15 -0.15)">
+      <g transform="translate(42.1 163.373513) scale(0.15 -0.15)">
        <defs>
         <path id="DejaVuSans-35" d="M 691 4666 
 L 3169 4666 
@@ -111,12 +111,12 @@ z
     <g id="ytick_2">
      <g id="line2d_2">
       <g>
-       <use xlink:href="#m336f797b36" x="35.1" y="103.12647" style="stroke: #000000; stroke-width: 0.8"/>
+       <use xlink:href="#mf9fe27ae86" x="35.1" y="112.266965" style="stroke: #000000; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_2">
       <!-- 100 -->
-      <g transform="translate(42.1 108.825299) scale(0.15 -0.15)">
+      <g transform="translate(42.1 117.965794) scale(0.15 -0.15)">
        <defs>
         <path id="DejaVuSans-31" d="M 794 531 
 L 1825 531 
@@ -142,19 +142,60 @@ z
     <g id="ytick_3">
      <g id="line2d_3">
       <g>
-       <use xlink:href="#m336f797b36" x="35.1" y="53.246272" style="stroke: #000000; stroke-width: 0.8"/>
+       <use xlink:href="#mf9fe27ae86" x="35.1" y="66.859246" style="stroke: #000000; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_3">
       <!-- 150 -->
-      <g transform="translate(42.1 58.9451) scale(0.15 -0.15)">
+      <g transform="translate(42.1 72.558074) scale(0.15 -0.15)">
        <use xlink:href="#DejaVuSans-31"/>
        <use xlink:href="#DejaVuSans-35" x="63.623047"/>
        <use xlink:href="#DejaVuSans-30" x="127.246094"/>
       </g>
      </g>
     </g>
-    <g id="text_4">
+    <g id="ytick_4">
+     <g id="line2d_4">
+      <g>
+       <use xlink:href="#mf9fe27ae86" x="35.1" y="21.451527" style="stroke: #000000; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_4">
+      <!-- 200 -->
+      <g transform="translate(42.1 27.150355) scale(0.15 -0.15)">
+       <defs>
+        <path id="DejaVuSans-32" d="M 1228 531 
+L 3431 531 
+L 3431 0 
+L 469 0 
+L 469 531 
+Q 828 903 1448 1529 
+Q 2069 2156 2228 2338 
+Q 2531 2678 2651 2914 
+Q 2772 3150 2772 3378 
+Q 2772 3750 2511 3984 
+Q 2250 4219 1831 4219 
+Q 1534 4219 1204 4116 
+Q 875 4013 500 3803 
+L 500 4441 
+Q 881 4594 1212 4672 
+Q 1544 4750 1819 4750 
+Q 2544 4750 2975 4387 
+Q 3406 4025 3406 3419 
+Q 3406 3131 3298 2873 
+Q 3191 2616 2906 2266 
+Q 2828 2175 2409 1742 
+Q 1991 1309 1228 531 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-32"/>
+       <use xlink:href="#DejaVuSans-30" x="63.623047"/>
+       <use xlink:href="#DejaVuSans-30" x="127.246094"/>
+      </g>
+     </g>
+    </g>
+    <g id="text_5">
      <!-- Metric tons per capita -->
      <g transform="translate(86.88875 190.65875) rotate(-90) scale(0.16 -0.16)">
       <defs>
