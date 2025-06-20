@@ -1153,7 +1153,7 @@ scenario_summary = scenario_summary.groupby(['Scenario', 'Year'])[['Stocks', 'Fl
 
 scenario_summary.to_excel('output/data/scenario_summary.xlsx', index=False)
 
-#%%%% MESSAGEix-Materials
+#%%%% Data extract for MESSAGEix-Materials
 # Further aggregation to generate input for MESSAGEix-Materials where embodied energy and emissions are calculated
 
 stocks_forecast_MESSAGE = stocks_forecast_comb_ssp.copy()
@@ -1222,134 +1222,101 @@ stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.apply(convert_row, axis=1) # N
 
 stocks_forecast_MESSAGE.to_csv('output/data/stocks_forecast_MESSAGE.csv', index=False) # Unit: Mt/yr and bn m2/yr
 
-#%%%% MESSAGEix-Materials emissions
+#%%%% Emissions data from MESSAGEix-Materials
 
-stocks_forecast_MESSAGE = pd.read_csv('output/data/stocks_forecast_MESSAGE.csv')
+mxm_emissions_scenarios = []
 
-files = [os.path.join(os.path.join(main_path, 'output/MESSAGEix-Materials/Data/'), f) 
-         for f in os.listdir(os.path.join(main_path, 'output/MESSAGEix-Materials/Data/')) 
-         if f.endswith('.xlsx')]
-
-dfs = []
-for file in files:
+for root, dirs, files in os.walk('input/MESSAGEix-Materials'):
     
-    df = pd.read_excel(file)
-    dfs.append(df)
+    for f in files:
+        
+        if f.endswith('.csv'):
+            file_path = os.path.join(root, f)
+            
+            try:
+                df = pd.read_csv(file_path)
+                if 'Unnamed: 0' in df.columns:
+                    df = df.drop(columns=['Unnamed: 0'])
+                mxm_emissions_scenarios.append(df)
+                
+            except pd.errors.ParserError:
+                pass
+
+mxm_emissions = pd.concat(mxm_emissions_scenarios, ignore_index=True)
+
+year_cols = [col for col in mxm_emissions.columns if str(col).isdigit()]
+
+if '2020' in year_cols:
     
-messageix_emissions = pd.concat(dfs, ignore_index=True)
-messageix_emissions = messageix_emissions[messageix_emissions['Region'].isin(['World'])]
+    mxm_emissions = mxm_emissions.drop(columns=['2020'])
+    year_cols.remove('2020')
 
-messageix_emissions_var = [
-    'Emissions|CO2|Energy|Demand|Industry|Non-Ferrous Metals|Aluminium',
-    'Emissions|CO2|Energy|Demand|Industry|Non-Metallic Minerals|Cement',
-    'Emissions|CO2|Energy|Demand|Industry|Steel',
-    'Emissions|CO2|Energy|Supply|Liquids|Oil',
-    'Emissions|CO2|Industrial Processes|Non-Ferrous Metals',
-    'Emissions|CO2|Industrial Processes|Non-Metallic Minerals|Cement'
-]
+year_cols_int = sorted([int(col) for col in year_cols])
 
-# Asphalt emissions
+full_years = list(range(min(year_cols_int), max(year_cols_int) + 1))
 
-mask_secondary_energy = (messageix_emissions['Variable'] == 'Secondary Energy|Liquids|Oil') & (messageix_emissions['Unit'] == 'EJ/yr')
-mask_mtco2 = messageix_emissions['Variable'].isin(messageix_emissions_var) & (messageix_emissions['Unit'] == 'Mt CO2/yr')
-messageix_emissions = messageix_emissions[mask_secondary_energy | mask_mtco2]
+non_year_cols = [col for col in mxm_emissions.columns if col not in map(str, year_cols_int)]
 
-results = {}
-
-for scenario in messageix_emissions['Scenario'].unique():
+def interpolate_row(row):
     
-    em_scenario = messageix_emissions[messageix_emissions['Scenario'] == scenario]
-    secondary_energy = em_scenario[em_scenario['Variable'] == 'Secondary Energy|Liquids|Oil']
-    emissions_oil = em_scenario[em_scenario['Variable'] == 'Emissions|CO2|Energy|Supply|Liquids|Oil']
+    row_years = row[map(str, year_cols_int)]
+    interp = row_years.astype(float).reindex(map(str, full_years)).interpolate(axis=0)
+    return pd.concat([row[non_year_cols], interp], axis=0)
 
-    year_cols = [col for col in secondary_energy.columns if str(col).isdigit() and int(col) <= 2060]
-    secondary_energy_series = secondary_energy[year_cols].iloc[0]
-    emissions_oil_series = emissions_oil[year_cols].iloc[0]
+mxm_emissions = mxm_emissions.apply(interpolate_row, axis=1)
+mxm_emissions = mxm_emissions[~mxm_emissions['Unit'].str.contains('Mt/yr', na=False)]
+mxm_emissions = mxm_emissions.drop(columns=[col for col in mxm_emissions.columns if col.isdigit() and int(col) > 2060])
 
-    if 'ScP2' in scenario:
-        sf_scenario = 'ScP2'
-    elif 'ScP3' in scenario:
-        sf_scenario = 'ScP3'
-    elif 'ScP4' in scenario:
-        sf_scenario = 'ScP4'
-    elif 'ScP5' in scenario:
-        sf_scenario = 'ScP5'
-    elif 'ScP6' in scenario:
-        sf_scenario = 'ScP6'
-    elif 'ScP7' in scenario:
-        sf_scenario = 'ScP7'
-    elif 'baseline' in scenario:
-        sf_scenario = 'baseline'
-    else:
-        continue
-
-    stocks_scenario = stocks_forecast_MESSAGE[
-    (stocks_forecast_MESSAGE['Scenario'] == sf_scenario) & 
-    (stocks_forecast_MESSAGE['Sensitivity'] == "mean") & 
-    (stocks_forecast_MESSAGE['Variable'].str.startswith('Material Demand|Infrastructure|')) & 
-    (stocks_forecast_MESSAGE['Variable'].str.endswith('|Asphalt'))]
-    year_cols_stocks = [col for col in stocks_scenario.columns if col.isdigit() and int(col) <= 2060]
-    glomis_demand_bitumen = stocks_scenario[year_cols_stocks].sum()
-    glomis_demand_bitumen = glomis_demand_bitumen * 0.05 * 43 / 1000
-
-    glomis_demand_bitumen.index = glomis_demand_bitumen.index.map(str)
-    secondary_energy_series.index = secondary_energy_series.index.map(str)
-    emissions_oil_series.index = emissions_oil_series.index.map(str)
-
-    common_years = glomis_demand_bitumen.index.intersection(secondary_energy_series.index).intersection(emissions_oil_series.index)
-
-    gdb_aligned = glomis_demand_bitumen.loc[common_years]
-    se_aligned = secondary_energy_series.loc[common_years]
-    eo_aligned = emissions_oil_series.loc[common_years]
-
-    messageix_emissions_asphalt = (gdb_aligned / se_aligned) * eo_aligned
-
-    results[scenario] = messageix_emissions_asphalt
-
-
-
-# XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-# XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-# XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-
-
-
-# Check if Florian as additional 'additional_infrastructure_variables', see documentation by Gamze
-# If available: use these and skip all calculations but carbon budget, interpolation and perhaps base year harmonization
-
-
-
-### next steps to transform excel to code: 
-    ### calculate emissiosn for steel, concrete, aluminum based on total material demand and infrastructure material demand
-    ### calculate shares: infrastructure material demand / total demand
-    ### summarize material emissions
-    ### harmonize baseline year (asphalt emissions per year of default baseline scenario - asphalt emissions per year of given scenario)
-    ### interpolate years (final time series form 2050 to 2060)
-    ### calculate cumulative emissions
-    ### calculate share in carbon budget
-    ### plot cumulative total emissions as lines (use existing code)
-    ### plot total emissions by material (use existing code)
+scenario_map = { # '_1000f' denotes climate policy (2°C) and emission constraints
+    'baseline_DEFAULT_baseline_default_':                   'Reference',            # Reference scenario
+    'baseline_DEFAULT_ScP2_default_':                       'StockConv',            # Stock convergence
+    'baseline_DEFAULT_ScP3_default_':                       'ShiftToRail',          # Shift to rail
+    'baseline_DEFAULT_ScP4_default_':                       'MobReduct',            # Mobility reduction
+    'baseline_DEFAULT_ScP5_default_':                       'CarSharing',           # Increased car sharing
+    'baseline_DEFAULT_ScP6_default_':                       'FleetElect',           # Fleet electrification
+    'baseline_DEFAULT_ScP7_default_':                       'DemandAll',            # All demand-side measures
     
-# https://chatgpt.com/c/68349f10-6ce4-800e-bcfe-f5f7655538db
+    'baseline_DEFAULT_baseline_fuel_switching_':            'FuelSwitch',           # Reference + fuel switching
+    'baseline_DEFAULT_baseline_recycling_':                 'IncrRecycl',           # Reference + increased recycling
+    'baseline_DEFAULT_baseline_substitution_':              'Substitute',           # Reference + material substitution
+    
+    'baseline_DEFAULT_baseline_all__1000f':                 'Supply_Reference',     # Reference scenario + all supply-side measures
+    'baseline_DEFAULT_ScP2_all__1000f':                     'Supply_StockConv',     # Stock convergence + all supply-side measures
+    'baseline_DEFAULT_ScP3_all__1000f':                     'Supply_ShiftToRail',   # Shift to rail + all supply-side measures
+    'baseline_DEFAULT_ScP4_all__1000f':                     'Supply_MobReduct',     # Mobility reduction + all supply-side measures
+    'baseline_DEFAULT_ScP5_all__1000f':                     'Supply_CarSharing',    # Increased car sharing + all supply-side measures
+    'baseline_DEFAULT_ScP6_all__1000f':                     'Supply_FleetElect',    # Fleet electrification + all supply-side measures
+    'baseline_DEFAULT_ScP7_all__1000f':                     'Supply_DemandAll'}     # All demand-side measures + all supply-side measures
 
-# XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-# XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-# XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+mxm_emissions = mxm_emissions[mxm_emissions['Scenario'].isin(scenario_map.keys())].copy()
+mxm_emissions['Scenario_short'] = mxm_emissions['Scenario'].map(scenario_map)
 
+cols = list(mxm_emissions.columns)
+scenario_idx = cols.index('Scenario')
 
+if 'Scenario_short' in cols:
+    cols.remove('Scenario_short')
+    
+cols.insert(scenario_idx + 1, 'Scenario_short')
+mxm_emissions = mxm_emissions[cols]
 
+mxm_emissions = mxm_emissions[mxm_emissions["Region"] != "World"]
 
+year_cols = sorted([col for col in mxm_emissions.columns if col.isdigit()], key=int)
+meta_cols = [col for col in mxm_emissions.columns if col not in year_cols]
 
+mxm_emissions_cum = mxm_emissions.copy()
+mxm_emissions_cum[year_cols] = mxm_emissions[year_cols].cumsum(axis=1)
 
+def extract_material(v):
+    
+    s, e = "Emissions|CO2|", "|Infrastructure"
+    start = v.find(s)
+    return v[start+len(s):v.find(e, start)] if start != -1 and v.find(e, start) != -1 else None
 
+mxm_emissions_cum.insert(mxm_emissions_cum.columns.get_loc('Variable') + 1, 'Material', mxm_emissions_cum['Variable'].apply(extract_material))
 
-
-
-
-
-
-
-
+mxm_emissions_cum.to_excel('output/data/mxm_emissions_cum.xlsx', index=False)
 
 #%% Analysis
 #%%% Visualisation
@@ -1576,18 +1543,20 @@ col_scen = {
               'ShiftToRail':            '#38BA55',
               'MobReduct':              '#F25058',
               'CarSharing':             '#66ABC4',
-              'FleetElect':             '#50B9BC',
+              'FleetElect':             '#60EAEE',
               'DemandAll':              '#B58AD2',
+              
+              'FuelSwitch':             '#000000',
+              'IncrRecycl':             '#555555',
+              'Substitute':             '#999999',
+              
               'Supply_Reference':       '#0084B9',
               'Supply_StockConv':       '#FF9B39',
               'Supply_ShiftToRail':     '#38BA55',
               'Supply_MobReduct':       '#F25058',
               'Supply_CarSharing':      '#66ABC4',
               'Supply_FleetElect':      '#50B9BC',
-              'Supply_DemandAll':       '#B58AD2',
-              'Fuel_Reference':         '#000000',
-              'Subst_Reference':        '#555555',
-              'Recyc_Reference':        '#999999'}
+              'Supply_DemandAll':       '#B58AD2'}
 
 linetype_scen = {
               'Reference':              '-',
@@ -1597,16 +1566,18 @@ linetype_scen = {
               'CarSharing':             '-',
               'FleetElect':             '-',
               'DemandAll':              '-',
+              
+              'FuelSwitch':             '--',
+              'Substitute':             '--',
+              'IncrRecycl':             '--',
+              
               'Supply_Reference':       '--',
               'Supply_StockConv':       '--',
               'Supply_ShiftToRail':     '--',
               'Supply_MobReduct':       '--',
               'Supply_CarSharing':      '--',
               'Supply_FleetElect':      '--',
-              'Supply_DemandAll':       '--',
-              'Fuel_Reference':         '--',
-              'Subst_Reference':        '--',
-              'Recyc_Reference':        '--'}
+              'Supply_DemandAll':       '--'}
 
 # Additional figure settings
 
@@ -1631,6 +1602,24 @@ scenario_labels = { # Select names for scenarios
     'ScP5': 'CarSharing',
     'ScP6': 'FleetElect',
     'ScP7': 'DemandAll'}
+
+emiss_scn_order = ['Reference', 
+                   'StockConv', 
+                   'ShiftToRail', 
+                   'MobReduct', 
+                   'CarSharing', 
+                   'FleetElect', 
+                   'DemandAll', 
+                   'FuelSwitch', 
+                   'IncrRecycl', 
+                   'Substitute',
+                   'Supply_Reference', 
+                   'Supply_StockConv', 
+                   'Supply_ShiftToRail', 
+                   'Supply_MobReduct', 
+                   'Supply_CarSharing', 
+                   'Supply_FleetElect', 
+                   'Supply_DemandAll']
 
 #%%%% Material stocks
 
@@ -3559,8 +3548,16 @@ plt.show()
 
 #%%%%% Cumulative emissions (material shares)
 
-data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:E', skiprows=186, nrows=17) # MESSAGEix-Materials emissiosn output
+data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+data_emissions_mat = data_emissions_mat[['Scenario_short', 'Material', '2060']].copy()
+data_emissions_mat = data_emissions_mat.groupby(['Scenario_short', 'Material'])['2060'].sum().reset_index()
+data_emissions_mat = data_emissions_mat.pivot(index='Scenario_short', columns='Material', values='2060').reset_index()
+data_emissions_mat = data_emissions_mat.rename(columns={'Scenario_short': 'Scenario'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Bitumen': 'Asphalt'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Aluminium': 'Aluminum'})
 data_emissions_mat.set_index("Scenario", inplace=True)
+
+data_emissions_mat[['Aluminum', 'Asphalt', 'Steel', 'Concrete']] = data_emissions_mat[['Aluminum', 'Asphalt', 'Steel', 'Concrete']].div(data_emissions_mat[['Aluminum', 'Asphalt', 'Steel', 'Concrete']].sum(axis=1), axis=0).fillna(0)
 
 custom_colors = {
     'Asphalt':  '#454545',
@@ -3573,6 +3570,8 @@ ordered_materials = ['Asphalt', 'Concrete', 'Steel', 'Aluminum']
 data_emissions_mat = data_emissions_mat[ordered_materials]
 
 colors = [custom_colors[mat] for mat in ordered_materials]
+
+data_emissions_mat = data_emissions_mat.loc[emiss_scn_order]
 
 fig, ax = plt.subplots(figsize=(4.5, 4.8))
 
@@ -3619,12 +3618,14 @@ plt.show()
 
 #%%%%% Cumulative emissions (material shares, absolute)
 
-data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:E', skiprows=212, nrows=17) # MESSAGEix-Materials emissiosn output
+data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+data_emissions_mat = data_emissions_mat[['Scenario_short', 'Material', '2060']].copy()
+data_emissions_mat = data_emissions_mat.groupby(['Scenario_short', 'Material'])['2060'].sum().reset_index()
+data_emissions_mat = data_emissions_mat.pivot(index='Scenario_short', columns='Material', values='2060').reset_index()
+data_emissions_mat = data_emissions_mat.rename(columns={'Scenario_short': 'Scenario'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Bitumen': 'Asphalt'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Aluminium': 'Aluminum'})
 data_emissions_mat.set_index("Scenario", inplace=True)
-
-data_emissions_mat = data_emissions_mat.reset_index()
-data_emissions_mat = data_emissions_mat[~data_emissions_mat['Scenario'].str.contains('CarSharing|FleetElect', na=False)]
-data_emissions_mat = data_emissions_mat.set_index('Scenario')  
 
 custom_colors = {
     'Asphalt':  '#454545',
@@ -3638,7 +3639,9 @@ data_emissions_mat = data_emissions_mat[ordered_materials]
 
 colors = [custom_colors[mat] for mat in ordered_materials]
 
-fig, ax = plt.subplots(figsize=(7, 12))
+data_emissions_mat = data_emissions_mat.loc[emiss_scn_order]
+
+fig, ax = plt.subplots(figsize=(8, 10))
 
 scaled_data = data_emissions_mat / 1000
 
@@ -3652,18 +3655,16 @@ bars = scaled_data.plot(
     zorder=3, 
     alpha=0.75)
 
-ax.set_xticks([])  
+tick_positions = np.arange(len(scaled_data))
+ax.set_xticks(tick_positions)
+ax.set_xticklabels(scaled_data.index, rotation=90, fontsize=16.5, color='black', fontname='Arial Narrow')
 ax.set_xlabel("")
 
-for i, label in enumerate(scaled_data.index):
-    ax.text(i + 0.04, 0.18, label, ha='center', va='bottom', rotation=90,
-            fontsize=11.25, color='white', zorder=5, fontname='Arial Narrow')
-    
 ax.set_ylabel("Cumulative embodied emissions (GtCO$_2$)", fontsize=16)  
 ax.set_title("b) Material sources of embodied emissions", fontsize=18.5, pad=18)
 ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)  
 ax.set_xlim(-0.5, len(scaled_data) - 0.5)
-ax.set_ylim(0, 47.5)  
+
 
 ax.axhline(y=((250-37.3-37.6)*0.1), color='black', linewidth=1.8, zorder=0) # Correct budget for 2023/24 emissions
 
@@ -3676,7 +3677,7 @@ ax.bar(
     linewidth=1.1, 
     zorder=2)
 
-ax.tick_params(axis='y', labelsize=20)
+ax.tick_params(axis='y', labelsize=16.5)
 
 handles, labels = ax.get_legend_handles_labels()
 legend = ax.legend(
@@ -3702,35 +3703,64 @@ SI_data_fig_4b['Total'] = SI_data_fig_4b['Asphalt'] + SI_data_fig_4b['Concrete']
 
 #%%%%% Cumulative emissions
 
-data_emissions = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Summary',usecols='A:AP', skiprows=116, nrows=17) # MESSAGEix-Materials emissiosn output
-data_emissions.drop(columns=[col for col in data_emissions.columns if str(col) in ['2020', '2021', '2022', '2023']], inplace=True)
-
-scenarios = data_emissions["Scenario"].unique()
-
-# scenarios = [scenario for scenario in scenarios if scenario not in ['Supply_Reference', 'Supply_StockConv', 'Supply_ShiftToRail', 'Supply_MobReduct', 'Supply_CarSharing', 'Supply_FleetElect', 'Supply_DemandAll']] # exclude scenarios
-
+data_emissions = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+data_emissions = data_emissions[['Scenario_short', 'Material'] + [str(y) for y in range(2025, 2061)]].copy()
+data_emissions = data_emissions.groupby('Scenario_short').sum(numeric_only=True).reset_index()
+data_emissions = data_emissions.rename(columns={'Scenario_short': 'Scenario'})
 data_emissions.iloc[:, 1:] = data_emissions.iloc[:, 1:] / 1000  
+
+data_emissions = data_emissions[~data_emissions['Scenario'].str.contains('CarSharing|FleetElect', case=False, na=False)]
+
+emiss_scn_order_alt = emiss_scn_order.copy()
+emiss_scn_order_alt = [s for s in emiss_scn_order if 'CarSharing' not in s and 'FleetElect' not in s]
 
 plt.figure(figsize=(6.5, 6.5))
 
-for scenario in scenarios:
+for scenario in emiss_scn_order_alt:
     subset = data_emissions[data_emissions["Scenario"] == scenario]
     line_width = 2.5 if scenario in ['Reference'] else 1.5
-
     plt.plot(subset.columns[1:], subset.iloc[0, 1:], 
-              label=scenario, 
-              color=col_scen.get(scenario, "black"), 
-              linestyle=linetype_scen.get(scenario, "-"),
-              linewidth=line_width)
+             label=scenario, 
+             color=col_scen.get(scenario, "black"), 
+             linestyle=linetype_scen.get(scenario, "-"),
+             linewidth=line_width)
 
-plt.axhline(y=((250-37.3-37.6)*0.1), color='black', linestyle='-', linewidth=1.2) # Correct budget for 2023/24 emissions
+plt.axhline(y=((250-37.3-37.6)*0.1), color='black', linestyle='-', linewidth=1.2)
 plt.text(x=subset.columns[-21], y=25.6, s='', color='black', fontsize=7)
 plt.text(x=subset.columns[-21], y=23.7, s='', color='black', fontsize=7)
 
 plt.ylabel("Cumulative embodied emissions (GtCO$_2$)")
-plt.title("a) Cumulative embodied emissions (2024-2060)", pad=10)
-plt.legend(fontsize=10.7, labelspacing=0.1, handlelength=1.1, ncol=1, columnspacing=0.5)
+plt.title("a) Cumulative embodied emissions (2025-2060)", pad=10)
 plt.grid(True)
+plt.xticks(ticks=['2025', '2030', '2035', '2040', '2045', '2050', '2055', '2060'], labels=['2025', '2030', '2035', '2040', '2045', '2050', '2055', '2060'])
+
+handles, labels = plt.gca().get_legend_handles_labels()
+try:
+    split_index = labels.index('Substitute') + 1
+except ValueError:
+    split_index = len(labels)
+
+handles1 = handles[:split_index]
+labels1 = labels[:split_index]
+handles2 = handles[split_index:]
+labels2 = labels[split_index:]
+
+leg1 = plt.legend(handles1, labels1,
+                  fontsize=10.7, labelspacing=0.1,
+                  handlelength=1.1, ncol=1,
+                  columnspacing=0.5, loc='upper left',
+                  bbox_to_anchor=(0.01, 1), frameon=True)
+
+leg2 = plt.legend(handles2, labels2,
+                  fontsize=10.7, labelspacing=0.1,
+                  handlelength=1.1, ncol=1,
+                  columnspacing=0.5, loc='upper left',
+                  bbox_to_anchor=(0.25, 1), frameon=True)
+
+leg1.get_frame().set_edgecolor('none')
+leg2.get_frame().set_edgecolor('none')
+
+plt.gca().add_artist(leg1)
 
 plt.savefig('output/figures/analysis/cum_emissions.svg', format='svg', bbox_inches='tight')
 plt.show()
@@ -3994,23 +4024,15 @@ SI_data_results_flows_maint_type['SSP_region'] = SI_data_results_flows_maint_typ
 SI_data_results_flows_maint_type = SI_data_results_flows_maint_type[~SI_data_results_flows_maint_type['Year'].isin([2020, 2021, 2022, 2023])]
 SI_data_results_flows_maint_type = SI_data_results_flows_maint_type[['SSP_region', 'Scenario', 'Class', 'Year', 'Flows_maint_mean', 'Flows_maint_low', 'Flows_maint_high']]
 
-SI_data_results_emiss_asphalt = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Sum_Asphalt',usecols='A:AP', skiprows=116, nrows=17) 
-SI_data_results_emiss_asphalt.insert(1, 'Material', 'Asphalt')
-SI_data_results_emiss_concrete = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Sum_Concrete',usecols='A:AP', skiprows=116, nrows=17) 
-SI_data_results_emiss_concrete.insert(1, 'Material', 'Concrete')
-SI_data_results_emiss_steel = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Sum_Steel',usecols='A:AP', skiprows=116, nrows=17) 
-SI_data_results_emiss_steel.insert(1, 'Material', 'Iron_steel')
-SI_data_results_emiss_aluminum = pd.read_excel(os.path.join(main_path, 'output/MESSAGEix-Materials/Emissions_calc.xlsx'), sheet_name='Sum_Aluminum',usecols='A:AP', skiprows=116, nrows=17) 
-SI_data_results_emiss_aluminum.insert(1, 'Material', 'Aluminum')
-SI_data_results_emiss = pd.concat([SI_data_results_emiss_asphalt, SI_data_results_emiss_concrete, SI_data_results_emiss_steel, SI_data_results_emiss_aluminum], ignore_index=True)
-SI_data_results_emiss.drop(columns=[2020, 2021, 2022, 2023], inplace=True)
-SI_data_results_emiss = SI_data_results_emiss.rename(columns={'Unnamed: 0': 'Scenario'})
-SI_data_results_emiss = pd.melt(SI_data_results_emiss, id_vars=['Scenario', 'Material'], var_name='Year', value_name='Emissions')
-SI_data_results_emiss['Scenario'] = pd.Categorical(SI_data_results_emiss['Scenario'], categories=SI_data_results_emiss['Scenario'].unique(), ordered=True)
-SI_data_results_emiss = SI_data_results_emiss.pivot_table(index=['Scenario', 'Year'], columns='Material', values='Emissions', aggfunc='sum')
-SI_data_results_emiss.reset_index(inplace=True)
-SI_data_results_emiss.sort_values(by=['Scenario', 'Year'], inplace=True)
-SI_data_results_emiss = SI_data_results_emiss[['Scenario', 'Year', 'Asphalt', 'Concrete', 'Iron_steel', 'Aluminum']]
+SI_data_results_emiss = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+SI_data_results_emiss = SI_data_results_emiss[['Scenario_short', 'Region', 'Material', 'Unit'] + [str(year) for year in range(2025, 2061)]]
+SI_data_results_emiss = SI_data_results_emiss.rename(columns={'Scenario_short': 'Scenario'})
+SI_data_results_emiss['Region'] = SI_data_results_emiss['Region'].str.replace('R12_', '', regex=False)
+
+SI_data_results_emiss = SI_data_results_emiss[SI_data_results_emiss['Region'] != 'World']
+
+SI_data_results_emiss['Scenario'] = pd.Categorical(SI_data_results_emiss['Scenario'], categories=emiss_scn_order, ordered=True)
+SI_data_results_emiss = SI_data_results_emiss.sort_values('Scenario')
 
 SI_corresp = corresp_regions.copy()
 SI_corresp = SI_corresp[['ISO3_CODE', 'country', 'region_code', 'SSP_Region']]
