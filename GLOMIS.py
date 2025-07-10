@@ -29,7 +29,7 @@ from openpyxl.utils.dataframe import dataframe_to_rows
 
 #%% Input
 
-main_path = os.getcwd()
+main_path = os.getcwd() 
 
 # Correspondence 
 
@@ -1604,22 +1604,22 @@ scenario_labels = { # Select names for scenarios
     'ScP7': 'DemandAll'}
 
 emiss_scn_order = ['Reference', 
-                   'StockConv', 
-                   'ShiftToRail', 
-                   'MobReduct', 
-                   'CarSharing', 
-                   'FleetElect', 
-                   'DemandAll', 
-                   'FuelSwitch', 
-                   'IncrRecycl', 
-                   'Substitute',
-                   'Supply_Reference', 
-                   'Supply_StockConv', 
-                   'Supply_ShiftToRail', 
-                   'Supply_MobReduct', 
-                   'Supply_CarSharing', 
-                   'Supply_FleetElect', 
-                   'Supply_DemandAll']
+                    'StockConv', 
+                    'ShiftToRail', 
+                    'MobReduct', 
+                    'CarSharing', 
+                    'FleetElect', 
+                    'DemandAll', 
+                    'FuelSwitch', 
+                    'IncrRecycl', 
+                    'Substitute',
+                    'Supply_Reference', 
+                    'Supply_StockConv', 
+                    'Supply_ShiftToRail', 
+                    'Supply_MobReduct', 
+                    'Supply_CarSharing', 
+                    'Supply_FleetElect', 
+                    'Supply_DemandAll']
 
 #%%%% Material stocks
 
@@ -2186,49 +2186,104 @@ df_dict = {}
 
 for sensit in sensit_levels:
     
-    df = stocks_forecast_comb_aggr.copy()
+    df = stocks_forecast_comb_ssp.copy()
     df = df[df['Sensit'] == sensit]
-    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
-    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
-    df_dict[sensit] = df
-
-for key in df_dict.keys():
-    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+    df_maint = df.groupby(['Scenario', 'ISO3_CODE', 'Sensit', 'Year'])['Flows_maint'].sum().groupby(level=['Scenario', 'ISO3_CODE', 'Sensit']).cumsum().reset_index()
+    df_exp = df.groupby(['Scenario', 'ISO3_CODE', 'Sensit', 'Year'])['Flows_exp'].sum().groupby(level=['Scenario', 'ISO3_CODE', 'Sensit']).cumsum().reset_index()
+    df_combined = pd.merge(df_maint, df_exp, on=['Scenario', 'ISO3_CODE', 'Sensit', 'Year'], how='inner', suffixes=('_maint', '_exp'))
+    df_combined = df_combined[df_combined['Year'].isin([2024, 2060])]
+    df_dict[sensit] = df_combined
 
 merged_df = df_dict['mean'].copy()
+merged_df['Scenario'] = merged_df['Scenario'].map(scenario_labels)
 
-for scenario in scenarios_to_plot:
-    
-    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
-    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+merged_df['ratio'] = merged_df['Flows_maint'] / merged_df['Flows_exp']
+merged_df_2024 = merged_df[merged_df['Year'] == 2024]
+pivot_2024 = merged_df_2024.pivot(index='Scenario', columns='ISO3_CODE', values='ratio')
 
-plt.figure(figsize=(fig_width, fig_height))
+merged_df['ratio'] = merged_df['Flows_maint'] / merged_df['Flows_exp']
+merged_df_2060 = merged_df[merged_df['Year'] == 2060]
+pivot_2060 = merged_df_2060.pivot(index='Scenario', columns='ISO3_CODE', values='ratio')
 
-for scenario in scenarios_to_plot:
-    
-    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
-    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
-    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
-    
-    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
-    
-    merged_scenario_data['mean'] /= 1e9
-    merged_scenario_data['low']  /= 1e9
-    merged_scenario_data['high'] /= 1e9
-    
-    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
-    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+scenario_order = ['Reference', 'StockConv', 'ShiftToRail', 'MobReduct', 'CarSharing', 'FleetElect', 'DemandAll']
+iso3_order = ['PAO', 'NAM', 'WEU', 'CHN', 'EEU', 'FSU', 'PAS', 'LAM', 'MEA', 'SAS', 'RCPA', 'AFR']
 
-plt.xlabel('Year', fontsize=font_size_norm)
-plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
-plt.title('Global mobility infrastructure maintenance/replacement flows', fontsize=font_size_norm + 4)
-plt.xticks(fontsize=font_size_norm)
-plt.yticks(fontsize=font_size_norm)
-plt.legend(loc='upper left', fontsize=font_size_norm)
-plt.grid(True)
+pivot_2024.columns = pivot_2024.columns.str.replace('R12_', '', regex=False)
+pivot_2060.columns = pivot_2060.columns.str.replace('R12_', '', regex=False)
 
-plt.savefig('output/figures/scenario_comp/global_mobility_flows_maint.svg', format='svg', bbox_inches='tight')
+pivot_2024 = pivot_2024.reindex(scenario_order)
+pivot_2060 = pivot_2060.reindex(scenario_order)
+
+cols_2024 = [col for col in iso3_order if col in pivot_2024.columns]
+cols_2060 = [col for col in iso3_order if col in pivot_2060.columns]
+
+pivot_2024 = pivot_2024[cols_2024]
+pivot_2060 = pivot_2060[cols_2060]
+
+data_2024 = pivot_2024.values
+data_2060 = pivot_2060.values
+
+vmin = min(data_2024.min(), data_2060.min())
+vmax = max(data_2024.max(), data_2060.max())
+
+fig = plt.figure(figsize=(20, 10))
+gs = gridspec.GridSpec(3, 2, width_ratios=[1, 1], height_ratios=[10, 1, 0.5], hspace=0.02, wspace=0.05)
+
+ax1 = plt.subplot(gs[0, 0])
+ax2 = plt.subplot(gs[0, 1])
+title_ax = plt.subplot(gs[1, :])
+cbar_ax = plt.subplot(gs[2, :])
+
+fig.suptitle("d) Ratio of maintenance/replacement to expansion flows", fontsize=25, y=0.98)
+
+title_ax.axis('off')
+
+from matplotlib import colors
+
+cmap = plt.cm.YlGnBu
+norm = colors.Normalize(vmin=vmin, vmax=vmax)
+
+def get_text_color(val):
+    norm_val = norm(val)
+    return 'white' if norm_val > 0.5 else 'black'
+
+im1 = ax1.imshow(data_2024, cmap=cmap, vmin=vmin, vmax=vmax)
+for i in range(data_2024.shape[0]):
+    for j in range(data_2024.shape[1]):
+        color = get_text_color(data_2024[i, j])
+        ax1.text(j, i, f"{data_2024[i, j]:.2f}", ha='center', va='center', color=color, fontsize=16)
+
+ax1.set_xticks(np.arange(data_2024.shape[1]))
+ax1.set_xticklabels(pivot_2024.columns, rotation=45, ha='center', fontsize=19)
+ax1.set_yticks(np.arange(data_2024.shape[0]))
+ax1.set_yticklabels(pivot_2024.index, fontsize=19)
+ax1.set_title('2024', fontsize=24, pad=12)
+
+im2 = ax2.imshow(data_2060, cmap=cmap, vmin=vmin, vmax=vmax)
+for i in range(data_2060.shape[0]):
+    for j in range(data_2060.shape[1]):
+        color = get_text_color(data_2060[i, j])
+        ax2.text(j, i, f"{data_2060[i, j]:.2f}", ha='center', va='center', color=color, fontsize=16)
+
+ax2.set_xticks(np.arange(data_2060.shape[1]))
+ax2.set_xticklabels(pivot_2060.columns, rotation=45, ha='center', fontsize=19)
+ax2.set_yticks([])
+ax2.set_yticklabels([])
+ax2.set_title('2060', fontsize=24, pad=12)
+
+cbar = fig.colorbar(im2, cax=cbar_ax, orientation='horizontal')
+cbar.set_label('Stock maintenance/replacment to expansion ratio', fontsize=21)
+cbar.ax.tick_params(labelsize=19)
+
+plt.subplots_adjust(top=0.92, bottom=0.25, left=0.08, right=0.95, hspace=0.1)
+
+plt.savefig('output/figures/analysis/fig_global_mobility_flow_ratio.svg', format='svg', bbox_inches='tight')
 plt.show()
+
+SI_data_fig_2d = merged_df.copy()
+SI_data_fig_2d = SI_data_fig_2d[['Scenario', 'ISO3_CODE', 'Year', 'Flows_maint', 'Flows_exp', 'ratio']]
+SI_data_fig_2d = SI_data_fig_2d.rename(columns={'ISO3_CODE': 'SSP_region', 'ratio': 'Ratio'})
+SI_data_fig_2d['SSP_region'] = SI_data_fig_2d['SSP_region'].str.replace('R12_', '', regex=False)
 
 #%%%% Disaggregated stocks and flows
 #%%%%% Stocks by material
@@ -3683,6 +3738,7 @@ handles, labels = ax.get_legend_handles_labels()
 legend = ax.legend(
     handles[::-1], labels[::-1], 
     loc='upper right',  
+    # bbox_to_anchor=(0.55, 0.95),  
     bbox_to_anchor=(1, 1.01),  
     ncol=1,  
     frameon=False, 
@@ -3704,7 +3760,7 @@ SI_data_fig_4b['Total'] = SI_data_fig_4b['Asphalt'] + SI_data_fig_4b['Concrete']
 #%%%%% Cumulative emissions
 
 data_emissions = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
-data_emissions = data_emissions[['Scenario_short', 'Material'] + [str(y) for y in range(2025, 2061)]].copy()
+data_emissions = data_emissions[['Scenario_short'] + [str(y) for y in range(2025, 2061)]].copy()
 data_emissions = data_emissions.groupby('Scenario_short').sum(numeric_only=True).reset_index()
 data_emissions = data_emissions.rename(columns={'Scenario_short': 'Scenario'})
 data_emissions.iloc[:, 1:] = data_emissions.iloc[:, 1:] / 1000  
@@ -3720,10 +3776,10 @@ for scenario in emiss_scn_order_alt:
     subset = data_emissions[data_emissions["Scenario"] == scenario]
     line_width = 2.5 if scenario in ['Reference'] else 1.5
     plt.plot(subset.columns[1:], subset.iloc[0, 1:], 
-             label=scenario, 
-             color=col_scen.get(scenario, "black"), 
-             linestyle=linetype_scen.get(scenario, "-"),
-             linewidth=line_width)
+              label=scenario, 
+              color=col_scen.get(scenario, "black"), 
+              linestyle=linetype_scen.get(scenario, "-"),
+              linewidth=line_width)
 
 plt.axhline(y=((250-37.3-37.6)*0.1), color='black', linestyle='-', linewidth=1.2)
 plt.text(x=subset.columns[-21], y=25.6, s='', color='black', fontsize=7)
@@ -4070,6 +4126,12 @@ sheets = [
         "title": "Change in material stocks in mobility infrastructure per SSP region, absolute and as percentage",
         "subtitle": "Unit: metric tons, percent (relative to 2024)"    
         },
+    {
+        "df": SI_data_fig_2d,
+        "sheet_name": "Fig_2d_Ratio",
+        "title": "Ratio of maintenance/replacement to expansion flows per SSP region and scenario, in 2025 and 2060",
+        "subtitle": "Unit: ratio of total maintenance/replacement material flow to total expansion material flow"    
+        },   
     {
         "df": SI_data_fig_3a,
         "sheet_name": "Fig_3a_Global_stocks",
