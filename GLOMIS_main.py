@@ -12,6 +12,7 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from mpl_toolkits.mplot3d import Axes3D
 from scipy.optimize import curve_fit
 
 #%% Input
@@ -146,6 +147,8 @@ expanded_df = pd.DataFrame(index=all_combinations).reset_index()
 input_vkm_mess = pd.merge(expanded_df, input_vkm_mess, how='left', on=['region', 'variable', 'Year'])
 input_vkm_mess['Vkm'] = input_vkm_mess['Vkm'].interpolate() # Linear interpolation of missing years
 input_vkm_mess = input_vkm_mess.sort_values(by=['region', 'variable', 'Year']).reset_index(drop=True)
+
+input_vkm_mess
 
 input_vkm_mess_proxy = pd.read_excel(os.path.join(main_path, 'input/MESSAGEix-Transport/VMT for Glomis (MESSAGEix-Transport #952).xlsx'), sheet_name='Proxy') # Forecasting proxies (infrastructure-specific OECD-ITF indicator combinations)
 
@@ -443,7 +446,7 @@ stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i 
 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
-
+    
 # Calculate reference vkm for road, rail, air for OECD-ITF regions
     
 vkm_ref = input_vkm_mess[input_vkm_mess['Year'] >= 2020] 
