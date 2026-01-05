@@ -1425,11 +1425,11 @@ plt.figure(figsize=(8,6))
 plt.scatter(result["Vkm_sum"], result["Stocks_sum"], label="Regions")
 
 plt.plot(x_vals, mean_ratio * x_vals, linestyle="-", color="black",
-         label=f"Mean intensity = {mean_ratio:.2f}")
+          label=f"Mean intensity = {mean_ratio:.2f}")
 plt.plot(x_vals, ratio_1 * x_vals, linestyle="-", color="orange",
-         label=f"25th percentile intensity = {ratio_1:.2f}")
+          label=f"25th percentile intensity = {ratio_1:.2f}")
 plt.plot(x_vals, ratio_2 * x_vals, linestyle="-", color="red",
-         label=f"5th percentile intensity = {ratio_2:.2f}")
+          label=f"5th percentile intensity = {ratio_2:.2f}")
 
 for i, row in result.iterrows():
     plt.text(row["Vkm_sum"], row["Stocks_sum"], row["region"], fontsize=9)
@@ -1478,11 +1478,11 @@ plt.figure(figsize=(8,6))
 plt.scatter(result["Vkm_sum"], result["Stocks_sum"], label="Regions")
 
 plt.plot(x_vals, mean_ratio * x_vals, linestyle="-", color="black",
-         label=f"Mean intensity = {mean_ratio:.2f}")
+          label=f"Mean intensity = {mean_ratio:.2f}")
 plt.plot(x_vals, ratio_1 * x_vals, linestyle="-", color="orange",
-         label=f"25th percentile intensity = {ratio_1:.2f}")
+          label=f"25th percentile intensity = {ratio_1:.2f}")
 plt.plot(x_vals, ratio_2 * x_vals, linestyle="-", color="red",
-         label=f"5th percentile intensity = {ratio_2:.2f}")
+          label=f"5th percentile intensity = {ratio_2:.2f}")
 
 for i, row in result.iterrows():
     plt.text(row["Vkm_sum"], row["Stocks_sum"], row["region"], fontsize=9)
@@ -1508,11 +1508,11 @@ plt.figure(figsize=(8,6))
 plt.scatter(result["Vkm_cap"], result["Stocks_sum"], label="Regions")
 
 plt.plot(x_vals, mean_ratio * x_vals, linestyle="-", color="black",
-         label=f"Mean intensity = {mean_ratio:.2f}")
+          label=f"Mean intensity = {mean_ratio:.2f}")
 plt.plot(x_vals, ratio_1 * x_vals, linestyle="-", color="orange",
-         label=f"25th percentile intensity = {ratio_1:.2f}")
+          label=f"25th percentile intensity = {ratio_1:.2f}")
 plt.plot(x_vals, ratio_2 * x_vals, linestyle="-", color="red",
-         label=f"5th percentile intensity = {ratio_2:.2f}")
+          label=f"5th percentile intensity = {ratio_2:.2f}")
 
 for i, row in result.iterrows():
     plt.text(row["Vkm_cap"], row["Stocks_sum"], row["region"], fontsize=9)
@@ -1589,7 +1589,7 @@ result.to_csv("output/data/stocks_intensity_per_type.csv", index=False)
 # Stocks vs. vkm, 2024-2060, absolute
 
 filtered_data = stocks_base_vkm_mess[(stocks_base_vkm_mess["Year"] >= 2024) & 
-                                     (stocks_base_vkm_mess["Year"] <= 2060)]
+                                      (stocks_base_vkm_mess["Year"] <= 2060)]
 
 result = (
     filtered_data
@@ -1621,7 +1621,7 @@ plt.show()
 # Stocks vs. vkm, 2024-2060, indexed
 
 filtered_data = stocks_base_vkm_mess[(stocks_base_vkm_mess["Year"] >= 2024) & 
-                                     (stocks_base_vkm_mess["Year"] <= 2060)]
+                                      (stocks_base_vkm_mess["Year"] <= 2060)]
 
 result = (filtered_data
     .groupby(["region", "Year"])
@@ -1663,6 +1663,140 @@ for region, color in region_color_map.items():
     ax.scatter([], [], [], color=color, label=region)
 ax.legend(loc='upper left', bbox_to_anchor=(1.05, 1))
 
+plt.show()
+
+# Alternate 'delayed expansion' baseline scenario 
+## Stocks in countries with high stocks/vkm only grow by the rate of SAS/CHN, simulating mroe use of stocks (delayed expansion)
+
+input_vkm_mess_filt = input_vkm_mess.copy()
+
+mask = (
+    input_vkm_mess_filt["variable"].str.contains("LDV",   case=False, na=False) |
+    input_vkm_mess_filt["variable"].str.contains("2W",    case=False, na=False) |
+    input_vkm_mess_filt["variable"].str.contains("Truck", case=False, na=False) |
+    input_vkm_mess_filt["variable"].str.contains("Bus",   case=False, na=False))
+
+input_vkm_mess_filt = input_vkm_mess_filt[mask]
+
+vkm_by_region = (input_vkm_mess_filt.groupby(["region", "Year"], as_index=False)["Vkm"].sum().rename(columns={"Vkm": "Vkm_sum"}))
+
+valid_types = ["Motorway", "Primary", "Secondary", "Tertiary", "Local", "Rural"]
+
+filtered_data = stocks_base_vkm_mess[stocks_base_vkm_mess["Type"].isin(valid_types)]
+
+result = (filtered_data.groupby(["ISO3_CODE", "region", "Year"]).agg(Stocks_sum=("Stocks", "sum")).reset_index())
+result = result.merge(input_pop[["ISO3_CODE", "Year", "Pop"]], on=["ISO3_CODE", "Year"], how="left")
+result = (result.groupby(["region", "Year"], as_index=False).agg(Stocks_sum=("Stocks_sum", "sum"), Pop_sum=("Pop", "sum")))
+result = result.merge(vkm_by_region, on=["region", "Year"], how="left")
+
+result["Vkm_cap"] = result["Vkm_sum"] / result["Pop_sum"]
+result["Stocks_cap"] = result["Stocks_sum"] / result["Pop_sum"]
+
+result["intensity"] = result["Stocks_sum"] / result["Vkm_sum"]
+result["intensity_cap"] = result["Stocks_sum"] / result["Vkm_cap"]
+
+mean_intensity_2024 = result.loc[result["Year"] == 2024, "intensity"].mean()
+high_intensity_regions = result.loc[(result["Year"] == 2024) & (result["intensity"] > mean_intensity_2024), "region"].tolist()
+
+result_before = result.copy()
+
+intensity_5 = result.loc[result["Year"] == 2024, "intensity"].quantile(0.05)
+result_5 = result.copy()
+mask_2060_5 = (result_5["Year"] == 2060) & (result_5["region"].isin(high_intensity_regions))
+result_5.loc[mask_2060_5, "intensity"] = intensity_5
+result_5.loc[mask_2060_5, "Stocks_sum"] = result_5.loc[mask_2060_5, "intensity"] * result_5.loc[mask_2060_5, "Vkm_sum"]
+
+for region in high_intensity_regions:
+    mask_region = result_5["region"] == region
+    years_interp = np.arange(2024, 2061)
+    stocks_start = result_5.loc[(mask_region) & (result_5["Year"] == 2024), "Stocks_sum"].values[0]
+    stocks_end = result_5.loc[(mask_region) & (result_5["Year"] == 2060), "Stocks_sum"].values[0]
+    interpolated = np.linspace(stocks_start, stocks_end, len(years_interp))
+    result_5.loc[mask_region & result_5["Year"].isin(years_interp), "Stocks_sum"] = interpolated
+    result_5.loc[mask_region & result_5["Year"].isin(years_interp), "intensity"] = interpolated / result_5.loc[mask_region & result_5["Year"].isin(years_interp), "Vkm_sum"]
+
+intensity_25 = result.loc[result["Year"] == 2024, "intensity"].quantile(0.25)
+result_25 = result.copy()
+mask_2060_25 = (result_25["Year"] == 2060) & (result_25["region"].isin(high_intensity_regions))
+result_25.loc[mask_2060_25, "intensity"] = intensity_25
+result_25.loc[mask_2060_25, "Stocks_sum"] = result_25.loc[mask_2060_25, "intensity"] * result_25.loc[mask_2060_25, "Vkm_sum"]
+
+for region in high_intensity_regions:
+    mask_region = result_25["region"] == region
+    years_interp = np.arange(2024, 2061)
+    stocks_start = result_25.loc[(mask_region) & (result_25["Year"] == 2024), "Stocks_sum"].values[0]
+    stocks_end = result_25.loc[(mask_region) & (result_25["Year"] == 2060), "Stocks_sum"].values[0]
+    interpolated = np.linspace(stocks_start, stocks_end, len(years_interp))
+    result_25.loc[mask_region & result_25["Year"].isin(years_interp), "Stocks_sum"] = interpolated
+    result_25.loc[mask_region & result_25["Year"].isin(years_interp), "intensity"] = interpolated / result_25.loc[mask_region & result_25["Year"].isin(years_interp), "Vkm_sum"]
+
+intensity_mean = mean_intensity_2024
+result_mean = result.copy()
+mask_2060_mean = (result_mean["Year"] == 2060) & (result_mean["region"].isin(high_intensity_regions))
+result_mean.loc[mask_2060_mean, "intensity"] = intensity_mean
+result_mean.loc[mask_2060_mean, "Stocks_sum"] = result_mean.loc[mask_2060_mean, "intensity"] * result_mean.loc[mask_2060_mean, "Vkm_sum"]
+
+for region in high_intensity_regions:
+    mask_region = result_mean["region"] == region
+    years_interp = np.arange(2024, 2061)
+    stocks_start = result_mean.loc[(mask_region) & (result_mean["Year"] == 2024), "Stocks_sum"].values[0]
+    stocks_end = result_mean.loc[(mask_region) & (result_mean["Year"] == 2060), "Stocks_sum"].values[0]
+    interpolated = np.linspace(stocks_start, stocks_end, len(years_interp))
+    result_mean.loc[mask_region & result_mean["Year"].isin(years_interp), "Stocks_sum"] = interpolated
+    result_mean.loc[mask_region & result_mean["Year"].isin(years_interp), "intensity"] = interpolated / result_mean.loc[mask_region & result_mean["Year"].isin(years_interp), "Vkm_sum"]
+
+global_before = result_before.groupby("Year")["Stocks_sum"].sum().reset_index()
+global_after_5  = result_5.groupby("Year")["Stocks_sum"].sum().reset_index()
+global_after_25 = result_25.groupby("Year")["Stocks_sum"].sum().reset_index()
+global_after_mean = result_mean.groupby("Year")["Stocks_sum"].sum().reset_index()
+
+plt.figure(figsize=(10,6))
+plt.plot(global_before["Year"], global_before["Stocks_sum"], linestyle="-", label="Reference")
+plt.plot(global_after_5["Year"], global_after_5["Stocks_sum"], linestyle="--", color="orange", label="Above mean capped at 5th percentile intensity")
+plt.plot(global_after_25["Year"], global_after_25["Stocks_sum"], linestyle="--", color="red", label="Above mean capped at 25th percentile intensity")
+plt.plot(global_after_mean["Year"], global_after_mean["Stocks_sum"], linestyle="-", color="black", label="Above mean capped at mean intensity intensity")
+plt.ylabel("Total stocks in roads (Gt)")
+plt.title("Reference infrastructure variations")
+plt.ylim(bottom=0)
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# Merged 
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 6), gridspec_kw={'width_ratios': [1, 1]})
+
+mean_intensity = result.loc[result["Year"] == 2024, "intensity"].mean()
+median_intensity = np.median(result.loc[result["Year"] == 2024, "intensity"])
+p25 = np.percentile(result.loc[result["Year"] == 2024, "intensity"], 25)
+p5 = np.percentile(result.loc[result["Year"] == 2024, "intensity"], 5)
+
+result_sorted = result.loc[result["Year"] == 2024].sort_values(by="intensity", ascending=False)
+
+axes[0].bar(result_sorted["region"], result_sorted["intensity"], color="skyblue")
+axes[0].axhline(mean_intensity, color="black", linestyle="-", label=f"Mean = {mean_intensity:.2f}")
+axes[0].axhline(median_intensity, color="black", linestyle=":", label=f"Median = {median_intensity:.2f}")
+axes[0].axhline(p25, color="orange", linestyle="--", label=f"25th percentile = {p25:.2f}")
+axes[0].axhline(p5, color="red", linestyle="--", label=f"5th percentile = {p5:.2f}")
+
+axes[0].set_xticklabels(result_sorted["region"], rotation=45, ha="right")
+axes[0].set_ylabel("Stocks / Vkm (intensity)")
+axes[0].set_title("a) Road stock intensities per region (2024)")
+axes[0].legend()
+
+axes[1].plot(global_before["Year"], global_before["Stocks_sum"], linestyle="-", label="Reference")
+axes[1].plot(global_after_5["Year"], global_after_5["Stocks_sum"], linestyle="--", color="red", label="Above mean regions capped at 5th percentile")
+axes[1].plot(global_after_25["Year"], global_after_25["Stocks_sum"], linestyle="--", color="orange", label="Above mean regions capped at 25th percentile")
+axes[1].plot(global_after_mean["Year"], global_after_mean["Stocks_sum"], linestyle="-", color="black", label="Above mean regions capped at mean intensity")
+axes[1].set_ylabel("Global road infrastructure stocks (Gt)")
+axes[1].set_xlabel("Year")
+axes[1].set_title("b) Reference scenario variations")
+axes[1].set_ylim(bottom=0)
+axes[1].legend()
+axes[1].grid(True)
+
+plt.tight_layout()
+plt.savefig('output/figures/analysis/reference_variations.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%%%% Boxplot: t/cap per income level and SSP region
@@ -3126,8 +3260,8 @@ df_sum['variable'] = df_sum['variable'].replace({
     'Transport Vehicle Air': 'Air (freight and passenger)',
     'Transport Vehicle Bus': 'Bus',
     'Transport Vehicle Rail': 'Railway (passenger)',
-    'Truck': 'Road (freight)'
-})
+    'Truck': 'Road (freight)'})
+
 df_sum = df_sum.groupby(['variable', 'Year', 'region'], as_index=False)['Vkm'].sum()
 df_sum['Vkm_indexed'] = df_sum.groupby(['variable', 'region'])['Vkm'].transform(
     lambda x: x / x.loc[x[df_sum.loc[x.index, 'Year'] == 2024].index[0]])
@@ -3145,7 +3279,6 @@ colors = ["#CE3537", "#D7944F", "#D7D54F", "#4E79A7", "#5FBB61", "#CCB1F1"]
 fig = plt.figure(figsize=(17, 12))
 gs = fig.add_gridspec(4, 4, width_ratios=[3.5, 1, 1, 1])
 
-# --- Main subplot (left) ---
 ax_main = fig.add_subplot(gs[:, 0])
 df_global = df_sum.groupby(['variable', 'Year'], as_index=False)['Vkm'].sum()
 df_global['Vkm_indexed'] = df_global.groupby('variable')['Vkm'].transform(
@@ -3162,7 +3295,6 @@ ax_main.tick_params(axis='both', labelsize=16)
 ax_main.grid(True)
 ax_main.legend(fontsize=16)
 
-# --- Small regional subplots ---
 regions = sorted(df_sum['region'].unique())
 y_ticks_fixed = [1, 5, 10, 15]
 

@@ -12,7 +12,6 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
 from scipy.optimize import curve_fit
 
 #%% Input
@@ -48,8 +47,8 @@ input_pop['Pop'] = input_pop['Pop'] * 1e6
 #%% Data inputs 
 #%%% Inventory data 
 
-input_OSM_areas_mean =        pd.read_parquet(os.path.join(main_path, 'input/OSM_inputs/global_mobility_infrastructure_by_region.parquet'), engine='pyarrow') # OpenStreetMaps areas 
-input_invent_runways =        pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/runways.xlsx'), sheet_name='runways') # OurAirports inventory data 
+input_OSM_areas_mean = pd.read_parquet(os.path.join(main_path, 'input/OSM_inputs/global_mobility_infrastructure_by_region.parquet'), engine='pyarrow') # OpenStreetMaps areas 
+input_invent_runways = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_runways/runways.xlsx'), sheet_name='runways') # OurAirports inventory data 
 
 total_area = input_OSM_areas_mean['area'].sum() # Unit: m2
 total_area
@@ -62,6 +61,7 @@ material_columns = input_OSM_areas_mean.columns[input_OSM_areas_mean.columns.get
 invent_OSM_stocks_raw = pd.melt(input_OSM_areas_mean,id_vars=['country', 'category', 'area'], value_vars=material_columns, var_name='Material', value_name='Stocks')
 invent_OSM_stocks_raw = invent_OSM_stocks_raw.rename(columns={'country': 'ISO3_CODE', 'category': 'Type', 'area': 'Area'})
 invent_OSM_stocks_raw = invent_OSM_stocks_raw.groupby(['ISO3_CODE', 'Type', 'Material'], as_index=False).agg({'Area': 'sum','Stocks': 'sum',})
+
 invent_OSM_stocks_raw['Area_low'] =  invent_OSM_stocks_raw['Area']
 invent_OSM_stocks_raw['Area_high'] = invent_OSM_stocks_raw['Area']   
 invent_OSM_stocks_raw = invent_OSM_stocks_raw[~invent_OSM_stocks_raw['Material'].isin(materials_drop)]
@@ -85,6 +85,7 @@ input_widths = input_widths.rename(columns={'Region': 'Region_width'})
 input_widths = input_widths.rename(columns={'mean': 'width'})
 input_widths = input_widths.rename(columns={'low': 'width_low'})
 input_widths = input_widths.rename(columns={'high': 'width_high'})
+
 input_widths['width_low'] =  input_widths[['width_low', 'width']].apply(lambda row:  max(row['width_low'],  0.7 * row['width']), axis=1) # Lower limit to uncertainty: 70% of mean
 input_widths['width_high'] = input_widths[['width_high', 'width']].apply(lambda row: min(row['width_high'], 1.3 * row['width']), axis=1) # Upper limit to uncertainty: 130% of mean
 input_widths =            input_widths.assign(**{col: input_widths[col].astype('float32') for col in input_widths.select_dtypes(include=['float64']).columns})
@@ -100,6 +101,7 @@ input_MI = input_MI.rename(columns={'Region': 'Region_MI'})
 input_MI = input_MI.rename(columns={'mean': 'MI'})
 input_MI = input_MI.rename(columns={'low': 'MI_low'})
 input_MI = input_MI.rename(columns={'high': 'MI_high'})
+
 input_MI['MI_low'] =  input_MI[['MI_low', 'MI']].apply(lambda row:  max(row['MI_low'],  0.7 * row['MI']), axis=1) # Lower limit to uncertainty: 70% of mean
 input_MI['MI_high'] = input_MI[['MI_high', 'MI']].apply(lambda row: min(row['MI_high'], 1.3 * row['MI']), axis=1) # Upper limit to uncertainty: 130% of mean
 input_MI =            input_MI.assign(**{col: input_MI[col].astype('float32') for col in input_MI.select_dtypes(include=['float64']).columns})
@@ -446,7 +448,7 @@ stocks_forecast_dict = {f'stocks_forecast_ScP{i}': stocks_forecast.copy() for i 
 
 for name, df in stocks_forecast_dict.items():
     globals()[name] = df
-    
+ 
 # Calculate reference vkm for road, rail, air for OECD-ITF regions
     
 vkm_ref = input_vkm_mess[input_vkm_mess['Year'] >= 2020] 
