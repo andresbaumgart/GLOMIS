@@ -3,6 +3,7 @@
 """
 Created on Tue Jun  4 09:16:27 2024
 GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
+OUTPUT GENERATOR
 @author: andrebaumgart
 """
 
@@ -38,6 +39,7 @@ stocks_forecast_ScP4 = pd.read_parquet('output/data/stocks_forecast_ScP4.parquet
 stocks_forecast_ScP5 = pd.read_parquet('output/data/stocks_forecast_ScP5.parquet')
 stocks_forecast_ScP6 = pd.read_parquet('output/data/stocks_forecast_ScP6.parquet')
 stocks_forecast_ScP7 = pd.read_parquet('output/data/stocks_forecast_ScP7.parquet')
+stocks_forecast_ScP8 = pd.read_parquet('output/data/stocks_forecast_ScP8.parquet')
 stocks_base_vkm_mess = pd.read_parquet('output/data/stocks_base_vkm_mess.parquet')
 
 # Correspondence 
@@ -57,11 +59,17 @@ full_years = np.arange(input_pop_imp['Year'].min(), input_pop_imp['Year'].max() 
 input_pop = pd.DataFrame()
 
 for code in input_pop_imp['ISO3_CODE'].unique():
+    country_data = input_pop_imp[input_pop_imp['ISO3_CODE'] == code].copy()
     
-    country_data = input_pop_imp[input_pop_imp['ISO3_CODE'] == code]
-    country_data = country_data.set_index('Year').reindex(full_years).interpolate(method='linear').reset_index()
+    country_data = country_data.set_index('Year')
+    
+    country_data = country_data.reindex(full_years)
+    country_data['Population'] = country_data['Population'].interpolate(method='linear')
+    
+    country_data = country_data.reset_index()
     country_data['ISO3_CODE'] = code
-    input_pop = pd.concat([input_pop, country_data])
+    
+    input_pop = pd.concat([input_pop, country_data], ignore_index=True)
 
 input_pop = input_pop.rename(columns={'index': 'Year', 'Population': 'Pop'})
 input_pop['Pop'] = input_pop['Pop'] * 1e6
@@ -313,6 +321,7 @@ col_scen = {
               'CarSharing':             '#66ABC4',
               'FleetElect':             '#60EAEE',
               'DemandAll':              '#B58AD2',
+              'LifetimeExt':            '#000000',
               
               'FuelSwitch':             '#000000',
               'IncrRecycl':             '#555555',
@@ -334,6 +343,7 @@ linetype_scen = {
               'CarSharing':             '-',
               'FleetElect':             '-',
               'DemandAll':              '-',
+              'LifetimeExt':            '-',
               
               'FuelSwitch':             '--',
               'Substitute':             '--',
@@ -359,8 +369,8 @@ font_size_small = 17.5  # Smaller figure font size
 
 sensit_levels = ['low', 'mean', 'high'] # Sensitivities
 
-scenarios_to_plot = ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP7'] # Select which scenarios to show
-scenarios_to_plot_all = ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6', 'ScP7'] # All scenarios
+scenarios_to_plot = ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP7', 'ScP8'] # Select which scenarios to show
+scenarios_to_plot_all = ['ScP1', 'ScP2', 'ScP3', 'ScP4', 'ScP5', 'ScP6', 'ScP7', 'ScP8'] # All scenarios
 
 scenario_labels = { # Select names for scenarios
     'ScP1': 'Reference',
@@ -369,7 +379,8 @@ scenario_labels = { # Select names for scenarios
     'ScP4': 'MobReduct',
     'ScP5': 'CarSharing',
     'ScP6': 'FleetElect',
-    'ScP7': 'DemandAll'}
+    'ScP7': 'DemandAll',
+    'ScP8': 'LifetimeExt'}
 
 emiss_scn_order = ['Reference', 
                     'StockConv', 
@@ -390,7 +401,6 @@ emiss_scn_order = ['Reference',
                     'Supply_DemandAll']
 
 #%%%% Material stocks
-
 #%%%%% Total stocks
 
 df_dict = {}
@@ -609,7 +619,7 @@ def index_to_2024(group):
         group['Stocks_mean_indexed'] = group['Stocks_mean'] / base.values[0]
     return group
 
-SI_data_fig_2b = SI_data_fig_2b.groupby(['SSP_region', 'Scenario'], group_keys=False).apply(index_to_2024)
+SI_data_fig_2b = SI_data_fig_2b.groupby(['SSP_region', 'Scenario']).apply(index_to_2024).reset_index(drop=False)
 SI_data_fig_2b['Scenario'] = pd.Categorical(SI_data_fig_2b['Scenario'], categories=scenario_order, ordered=True)
 SI_data_fig_2b = SI_data_fig_2b.sort_values(by=['SSP_region', 'Scenario', 'Year'])
 
@@ -950,6 +960,57 @@ plt.savefig('output/figures/scenario_comp/global_mobility_flows_exp.svg', format
 plt.show()
 
 #%%%%% Maintenance/replacement flows 
+
+df_dict = {}
+
+for sensit in sensit_levels:
+    
+    df = stocks_forecast_comb_aggr.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+
+merged_df = df_dict['mean'].copy()
+
+for scenario in scenarios_to_plot:
+    
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+plt.figure(figsize=(fig_width, fig_height))
+
+for scenario in scenarios_to_plot:
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
+plt.title('Global mobility infrastructure maintenance/replacement flows', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
+plt.grid(True)
+plt.ylim(0, 40)
+
+plt.savefig('output/figures/scenario_comp/global_mobility_flows_maint.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%%% Maintenance to expansion flows
 
 df_dict = {}
 
@@ -1780,7 +1841,7 @@ axes[0].axhline(p25, color="orange", linestyle="--", label=f"25th percentile = {
 axes[0].axhline(p5, color="red", linestyle="--", label=f"5th percentile = {p5:.2f}")
 
 axes[0].set_xticklabels(result_sorted["region"], rotation=45, ha="right")
-axes[0].set_ylabel("Stocks / Vkm (intensity)")
+axes[0].set_ylabel("Metric tons/vkm/yr (intensity)")
 axes[0].set_title("a) Road stock intensities per region (2024)")
 axes[0].legend()
 
@@ -2931,6 +2992,114 @@ SI_data_fig_3b = scaled_data.copy()
 SI_data_fig_3b = SI_data_fig_3b.reset_index()
 SI_data_fig_3b['Total'] = SI_data_fig_3b['Asphalt'] + SI_data_fig_3b['Concrete'] + SI_data_fig_3b['Aluminum'] + SI_data_fig_3b['Steel']
 
+#%%%%% Cumulative emissions (material shares, absolute) - update
+
+data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+data_emissions_mat = data_emissions_mat[['Scenario_short', 'Material', '2060']].copy()
+data_emissions_mat = data_emissions_mat.groupby(['Scenario_short', 'Material'])['2060'].sum().reset_index()
+data_emissions_mat = data_emissions_mat.pivot(index='Scenario_short', columns='Material', values='2060').reset_index()
+data_emissions_mat = data_emissions_mat.rename(columns={'Scenario_short': 'Scenario'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Bitumen': 'Asphalt'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Aluminium': 'Aluminum'})
+data_emissions_mat.set_index("Scenario", inplace=True)
+
+custom_colors = {
+    'Asphalt':  '#454545',
+    'Concrete': '#717171',
+    'Steel':    '#882725',  
+    'Aluminum': '#E36669'}
+
+ordered_materials = ['Asphalt', 'Concrete', 'Steel', 'Aluminum']
+colors = [custom_colors[mat] for mat in ordered_materials]
+
+demand_side_scenarios = ['Reference', 'StockConv', 'ShiftToRail', 'MobReduct', 'CarSharing', 'FleetElect', 'DemandAll']
+supply_side_scenarios = ['FuelSwitch', 'IncrRecycl', 'Substitute']
+climate_policy_scenarios = ['Supply_Reference', 'Supply_StockConv', 'Supply_ShiftToRail', 'Supply_MobReduct', 'Supply_CarSharing', 'Supply_FleetElect', 'Supply_DemandAll']
+
+fig, axes = plt.subplots(1, 3, figsize=(13, 10), 
+                          gridspec_kw={'width_ratios': [len(demand_side_scenarios), 
+                                                        len(supply_side_scenarios), 
+                                                        len(climate_policy_scenarios)],
+                                      'wspace': 0.12})  
+
+all_data = []
+for scenario_list in [demand_side_scenarios, supply_side_scenarios, climate_policy_scenarios]:
+    data_facet = data_emissions_mat.loc[[s for s in scenario_list if s in data_emissions_mat.index]]
+    scaled_data = data_facet[ordered_materials] / 1000
+    if len(scaled_data) > 0:
+        all_data.extend(scaled_data.sum(axis=1).values)
+
+global_ylim = (0, 38)
+
+titles = ['Demand-side', 'Supply-side', 'Demand- and supply-side\n(2°C climate policy)']
+
+for idx, (scenario_list, title, ax) in enumerate(zip(
+    [demand_side_scenarios, supply_side_scenarios, climate_policy_scenarios], titles, axes)):
+    
+    data_facet = data_emissions_mat.loc[[s for s in scenario_list if s in data_emissions_mat.index]]
+    data_facet = data_facet[ordered_materials]
+    
+    scaled_data = data_facet / 1000
+    
+    n_bars = len(scaled_data)
+    if n_bars > 0:
+        bar_width = 0.6
+    else:
+        bar_width = 0.6
+    
+    bars = scaled_data.plot(
+        kind='bar', 
+        stacked=True, 
+        color=colors, 
+        ax=ax, 
+        width=bar_width, 
+        edgecolor='black', 
+        zorder=3, 
+        alpha=0.75,
+        legend=False)
+
+    tick_positions = np.arange(n_bars)
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels(scaled_data.index, rotation=90, fontsize=16, color='black', fontname='Arial Narrow')  
+    ax.set_xlabel("")
+    
+    if idx == 0:
+        ax.set_ylabel("Cumulative embodied emissions (GtCO$_2$)", fontsize=18)  
+        ax.tick_params(axis='y', labelsize=16)  
+    else:
+        ax.set_ylabel("")
+        ax.tick_params(axis='y', labelleft=False, left=False)
+    
+    ax.set_ylim(global_ylim)
+    ax.set_title(title, fontsize=20, pad=18)  
+    ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)
+    ax.set_xlim(-0.5, n_bars - 0.5)
+    ax.axhline(y=((250-37.3-37.6)*0.1), color='black', linewidth=1.8, zorder=0, linestyle='--')
+
+handles, labels = axes[0].get_legend_handles_labels()
+legend = fig.legend(
+    handles[::-1], labels[::-1], 
+    loc='lower center',
+    bbox_to_anchor=(0.35, -0.05),
+    ncol=4,
+    frameon=False, 
+    fontsize=16,  
+    labelspacing=0.5,
+    columnspacing=0.8,
+    handletextpad=0.4,
+    handlelength=1)
+legend.set_title(None)
+
+plt.tight_layout()
+plt.subplots_adjust(bottom=0.15)
+
+plt.savefig('output/figures/analysis/cum_emiss_mat_share_absolute_faceted.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+SI_data_fig_3b = scaled_data.copy()
+SI_data_fig_3b = SI_data_fig_3b.reset_index()
+SI_data_fig_3b['Total'] = SI_data_fig_3b['Asphalt'] + SI_data_fig_3b['Concrete'] + SI_data_fig_3b['Aluminum'] + SI_data_fig_3b['Steel']
+
 #%%%%% Cumulative emissions
 
 data_emissions = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
@@ -3316,11 +3485,11 @@ df_sum['variable'] = df_sum['variable'].str.replace(r'^Energy Service\|Transport
 df_sum['variable'] = df_sum['variable'].replace({
     'Transport Vehicle 2W': 'LDV and 2W',
     'LDV': 'LDV and 2W',
-    'F Rail': 'Railway (freight)',
+    'Vehicle|Transport F Rail Vehicle': 'Railway (freight)',
     'Transport Vehicle Air': 'Air (freight and passenger)',
     'Transport Vehicle Bus': 'Bus',
     'Transport Vehicle Rail': 'Railway (passenger)',
-    'Truck': 'Road (freight)'})
+    'Vehicle|Transport F Road Vehicle': 'Road (freight)'})
 
 df_sum = df_sum.groupby(['variable', 'Year', 'region'], as_index=False)['Vkm'].sum()
 df_sum['Vkm_indexed'] = df_sum.groupby(['variable', 'region'])['Vkm'].transform(
@@ -3379,6 +3548,536 @@ fig.suptitle('MESSAGEix-Transport vehicle-km projections 2024 to 2060', fontsize
 
 plt.tight_layout()
 plt.savefig('output/figures/analysis/vkm_projection_multiplot.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+       
+#%%%% Europe
+
+eu27_codes = ['AUT', 'BEL', 'BGR', 'HRV', 'CYP', 'CZE', 'DNK', 'EST', 'FIN', 'FRA', 'DEU', 'GRC', 'HUN', 'IRL', 'ITA', 'LVA', 'LTU', 'LUX', 'MLT', 'NLD', 'POL', 'PRT', 'ROU', 'SVK', 'SVN', 'ESP', 'SWE']
+stocks_forecast_comb_aggr_eu27 = stocks_forecast_comb_aggr[stocks_forecast_comb_aggr['ISO3_CODE'].isin(eu27_codes)]
+
+# df = stocks_forecast_comb_aggr_eu27.copy()
+# df = df[df['Sensit'] == "mean"]
+# df = df[df['Scenario'] == "ScP1"]
+# df = df.groupby(['Year', 'Scenario'])['Flows_total'].sum().reset_index()
+    
+#%%%%% Total stocks
+
+df_dict = {}
+
+for sensit in sensit_levels:
+    
+    df = stocks_forecast_comb_aggr_eu27.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Stocks'].sum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Stocks').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+
+all_scenarios = scenarios_to_plot + ['ScP5', 'ScP6']
+merged_df = df_dict['mean'].copy()
+for scenario in all_scenarios:
+    
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+scp1_2024 = merged_df[merged_df['Year'] == 2024]['ScP1'].values[0] / 1e9
+scp1_2060 = merged_df[merged_df['Year'] == 2060]['ScP1'].values[0] / 1e9
+scp3_2060 = merged_df[merged_df['Year'] == 2060]['ScP3'].values[0] / 1e9
+scp4_2060 = merged_df[merged_df['Year'] == 2060]['ScP4'].values[0] / 1e9
+
+pct_change_ref_2024_to_2060 = ((scp1_2060 - scp1_2024) / scp1_2024) * 100
+pct_change_ref_to_shifttorail = ((scp3_2060 - scp1_2060) / scp1_2060) * 100
+pct_change_ref_to_mobreduct = ((scp4_2060 - scp1_2060) / scp1_2060) * 100
+
+print(f"Reference scenario (ScP1): {scp1_2024:.2f} Gt in 2024 to {scp1_2060:.2f} Gt in 2060")
+print(f"Percentage change from 2024 to 2060 (Reference): {pct_change_ref_2024_to_2060:.1f}%")
+print(f"\n2060 values:")
+print(f"Reference (ScP1): {scp1_2060:.2f} Gt")
+print(f"ShiftToRail (ScP3): {scp3_2060:.2f} Gt")
+print(f"MobReduct (ScP4): {scp4_2060:.2f} Gt")
+print(f"\nPercentage change from Reference to ShiftToRail: {pct_change_ref_to_shifttorail:.1f}%")
+print(f"Percentage change from Reference to MobReduct: {pct_change_ref_to_mobreduct:.1f}%")
+
+with open('output/figures/analysis/percentage_changes.txt', 'w') as f:
+    f.write(f"Reference scenario (ScP1): {scp1_2024:.2f} Gt in 2024 to {scp1_2060:.2f} Gt in 2060\n")
+    f.write(f"Percentage change from 2024 to 2060 (Reference): {pct_change_ref_2024_to_2060:.1f}%\n\n")
+    f.write(f"2060 values:\n")
+    f.write(f"Reference (ScP1): {scp1_2060:.2f} Gt\n")
+    f.write(f"ShiftToRail (ScP3): {scp3_2060:.2f} Gt\n")
+    f.write(f"MobReduct (ScP4): {scp4_2060:.2f} Gt\n\n")
+    f.write(f"Percentage change from Reference to ShiftToRail: {pct_change_ref_to_shifttorail:.1f}%\n")
+    f.write(f"Percentage change from Reference to MobReduct: {pct_change_ref_to_mobreduct:.1f}%\n")
+
+plt.figure(figsize=(8, 10.65))
+
+for scenario in scenarios_to_plot:
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario], linewidth=2.5)
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.15)
+
+font_size_small = 17.5
+
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_small)
+plt.title('Mobility infrastructure stocks in the EU27', fontsize=font_size_small + 2, y=1.03)
+plt.xticks([2024, 2030, 2040, 2050, 2060], fontsize=font_size_small)
+plt.yticks(fontsize=font_size_small)
+plt.legend(loc='upper left', fontsize=font_size_small)
+plt.grid(True)
+plt.ylim(30, 100)
+
+plt.savefig('output/figures/analysis/fig_stocks_sc_EU.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+plt.figure(figsize=(8, 10.65))
+
+colors = ['darkgoldenrod', 'lightblue']
+for idx, scenario in enumerate(['ScP5', 'ScP6']):
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario], linewidth=2.5, color=colors[idx])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.15, color=colors[idx])
+
+plt.ylabel('Material stocks (Gt)', fontsize=font_size_small)
+plt.title('Mobility infrastructure stocks in the EU27', fontsize=font_size_small + 2, y=1.03)
+plt.xticks([2024, 2030, 2040, 2050, 2060], fontsize=font_size_small)
+plt.yticks(fontsize=font_size_small)
+plt.legend(loc='upper left', fontsize=font_size_small)
+plt.grid(True)
+plt.ylim(30, 100)
+
+plt.savefig('output/figures/analysis/fig_stocks_sc_EU_zoom.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%%% Cumulative emissions (material shares, absolute) - Europe
+
+data_emissions_mat = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+data_emissions_mat = data_emissions_mat[data_emissions_mat['Region'].isin(['R12_WEU', 'R12_EEU'])]
+data_emissions_mat = data_emissions_mat[['Scenario_short', 'Material', '2060']].copy()
+data_emissions_mat = data_emissions_mat.groupby(['Scenario_short', 'Material'])['2060'].sum().reset_index()
+data_emissions_mat = data_emissions_mat.pivot(index='Scenario_short', columns='Material', values='2060').reset_index()
+data_emissions_mat = data_emissions_mat.rename(columns={'Scenario_short': 'Scenario'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Bitumen': 'Asphalt'})
+data_emissions_mat = data_emissions_mat.rename(columns={'Aluminium': 'Aluminum'})
+data_emissions_mat.set_index("Scenario", inplace=True)
+
+custom_colors = {
+    'Asphalt':  '#454545',
+    'Concrete': '#717171',
+    'Steel':    '#882725',  
+    'Aluminum': '#E36669'}
+
+ordered_materials = ['Asphalt', 'Concrete', 'Steel', 'Aluminum']
+colors = [custom_colors[mat] for mat in ordered_materials]
+
+demand_side_scenarios = ['Reference', 'StockConv', 'ShiftToRail', 'MobReduct', 'CarSharing', 'FleetElect', 'DemandAll']
+supply_side_scenarios = ['FuelSwitch', 'IncrRecycl', 'Substitute']
+climate_policy_scenarios = ['Supply_Reference', 'Supply_StockConv', 'Supply_ShiftToRail', 'Supply_MobReduct', 'Supply_CarSharing', 'Supply_FleetElect', 'Supply_DemandAll']
+
+fig, axes = plt.subplots(1, 3, figsize=(13, 10), 
+                          gridspec_kw={'width_ratios': [len(demand_side_scenarios), 
+                                                        len(supply_side_scenarios), 
+                                                        len(climate_policy_scenarios)],
+                                      'wspace': 0.12})  
+
+all_data = []
+for scenario_list in [demand_side_scenarios, supply_side_scenarios, climate_policy_scenarios]:
+    data_facet = data_emissions_mat.loc[[s for s in scenario_list if s in data_emissions_mat.index]]
+    scaled_data = data_facet[ordered_materials] / 1000
+    if len(scaled_data) > 0:
+        all_data.extend(scaled_data.sum(axis=1).values)
+
+global_ylim = (0, 2.7)
+
+titles = ['Demand-side', 'Supply-side', 'Demand- and supply-side\n(2°C climate policy)']
+
+for idx, (scenario_list, title, ax) in enumerate(zip(
+    [demand_side_scenarios, supply_side_scenarios, climate_policy_scenarios], titles, axes)):
+    
+    data_facet = data_emissions_mat.loc[[s for s in scenario_list if s in data_emissions_mat.index]]
+    data_facet = data_facet[ordered_materials]
+    
+    scaled_data = data_facet / 1000
+    
+    n_bars = len(scaled_data)
+    if n_bars > 0:
+        bar_width = 0.6
+    else:
+        bar_width = 0.6
+    
+    bars = scaled_data.plot(
+        kind='bar', 
+        stacked=True, 
+        color=colors, 
+        ax=ax, 
+        width=bar_width, 
+        edgecolor='black', 
+        zorder=3, 
+        alpha=0.75,
+        legend=False)
+
+    tick_positions = np.arange(n_bars)
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels(scaled_data.index, rotation=90, fontsize=16, color='black', fontname='Arial Narrow')  
+    ax.set_xlabel("")
+    
+    if idx == 0:
+        ax.set_ylabel("Cumulative embodied emissions (GtCO$_2$)", fontsize=18)  
+        ax.tick_params(axis='y', labelsize=16)  
+    else:
+        ax.set_ylabel("")
+        ax.tick_params(axis='y', labelleft=False, left=False)
+    
+    ax.set_ylim(global_ylim)
+    ax.set_title(title, fontsize=20, pad=18)  
+    ax.grid(axis='y', linestyle='--', alpha=1, zorder=0)
+    ax.set_xlim(-0.5, n_bars - 0.5)
+    ax.axhline(y=((250-37.3-37.6)*0.1), color='black', linewidth=1.8, zorder=0, linestyle='--')
+
+handles, labels = axes[0].get_legend_handles_labels()
+legend = fig.legend(
+    handles[::-1], labels[::-1], 
+    loc='lower center',
+    bbox_to_anchor=(0.35, -0.05),
+    ncol=4,
+    frameon=False, 
+    fontsize=16,  
+    labelspacing=0.5,
+    columnspacing=0.8,
+    handletextpad=0.4,
+    handlelength=1)
+legend.set_title(None)
+
+plt.tight_layout()
+plt.subplots_adjust(bottom=0.15)
+
+plt.savefig('output/figures/analysis/cum_emiss_mat_share_absolute_faceted_EU.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+SI_data_fig_3b = scaled_data.copy()
+SI_data_fig_3b = SI_data_fig_3b.reset_index()
+SI_data_fig_3b['Total'] = SI_data_fig_3b['Asphalt'] + SI_data_fig_3b['Concrete'] + SI_data_fig_3b['Aluminum'] + SI_data_fig_3b['Steel']
+
+#%%%%% Cumulative emissions - Europe
+
+data_emissions = pd.read_excel(os.path.join(main_path, 'output/data/mxm_emissions_cum.xlsx')) 
+data_emissions = data_emissions[data_emissions['Region'].isin(['R12_WEU', 'R12_EEU'])]
+data_emissions = data_emissions[['Scenario_short'] + [str(y) for y in range(2025, 2061)]].copy()
+data_emissions = data_emissions.groupby('Scenario_short').sum(numeric_only=True).reset_index()
+data_emissions = data_emissions.rename(columns={'Scenario_short': 'Scenario'})
+data_emissions.iloc[:, 1:] = data_emissions.iloc[:, 1:] / 1000  
+
+data_emissions = data_emissions[~data_emissions['Scenario'].str.contains('CarSharing|FleetElect', case=False, na=False)]
+
+emiss_scn_order_alt = emiss_scn_order.copy()
+emiss_scn_order_alt = [s for s in emiss_scn_order if 'CarSharing' not in s and 'FleetElect' not in s]
+
+plt.figure(figsize=(6.5, 6.5))
+
+for scenario in emiss_scn_order_alt:
+    subset = data_emissions[data_emissions["Scenario"] == scenario]
+    line_width = 3.5 if scenario in ['Reference'] else 2.5
+    
+    if scenario.startswith('Supply_'):
+        linestyle = ':'
+    else:
+        linestyle = '-' 
+    
+    plt.plot(subset.columns[1:], subset.iloc[0, 1:], 
+              label=scenario, 
+              color=col_scen.get(scenario, "black"), 
+              linestyle=linestyle,
+              linewidth=line_width)
+
+plt.axhline(y=((250-37.3-37.6)*0.1), color='black', linestyle='-', linewidth=1.2)
+plt.text(x=subset.columns[-21], y=25.6, s='', color='black', fontsize=7)
+plt.text(x=subset.columns[-21], y=23.7, s='', color='black', fontsize=7)
+
+plt.ylabel("Cumulative embodied emissions in WEU+EEU (GtCO$_2$)")
+plt.title("Cumulative embodied emissions in WEU+EEU (2025-2060)", pad=10)
+plt.ylim(0, 2.7)
+plt.grid(True)
+plt.xticks(ticks=['2025', '2030', '2035', '2040', '2045', '2050', '2055', '2060'], labels=['2025', '2030', '2035', '2040', '2045', '2050', '2055', '2060'])
+
+handles, labels = plt.gca().get_legend_handles_labels()
+try:
+    split_index = labels.index('Substitute') + 1
+except ValueError:
+    split_index = len(labels)
+
+handles1 = handles[:split_index]
+labels1 = labels[:split_index]
+handles2 = handles[split_index:]
+labels2 = labels[split_index:]
+
+leg1 = plt.legend(handles1, labels1,
+                  fontsize=10.7, labelspacing=0.1,
+                  handlelength=1.1, ncol=1,
+                  columnspacing=0.5, loc='upper left',
+                  bbox_to_anchor=(0.01, 1), frameon=True)
+
+leg2 = plt.legend(handles2, labels2,
+                  fontsize=10.7, labelspacing=0.1,
+                  handlelength=1.1, ncol=1,
+                  columnspacing=0.5, loc='upper left',
+                  bbox_to_anchor=(0.25, 1), frameon=True)
+
+leg1.get_frame().set_edgecolor('none')
+leg2.get_frame().set_edgecolor('none')
+
+plt.gca().add_artist(leg1)
+
+plt.savefig('output/figures/analysis/cum_emissions_EU.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+SI_data_fig_3a = data_emissions.copy()
+
+#%%%%% Boxplot: t/cap per income level and SSP region - Europe
+
+stocks_2024_data_pop_inc = stocks_forecast_ScP1.copy()
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Year'] == 2024]
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['Sensit'] == 'mean']
+stocks_2024_data_pop_inc = stocks_2024_data_pop_inc.groupby(['ISO3_CODE', 'Year'])['Stocks'].sum().reset_index()
+stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
+
+input_pop_2024 = input_pop[input_pop['Year'] == 2024]
+stocks_2024_data_pop_inc = pd.merge(stocks_2024_data_pop_inc, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
+stocks_2024_data_pop_inc['Stocks_cap'] = stocks_2024_data_pop_inc['Stocks'] / stocks_2024_data_pop_inc['Pop']
+
+eu27_data = stocks_2024_data_pop_inc[stocks_2024_data_pop_inc['ISO3_CODE'].isin(eu27_codes)].copy()
+eu27_data['region_code'] = 'EU27'
+
+stocks_2024_data_pop_inc = pd.concat([stocks_2024_data_pop_inc, eu27_data], ignore_index=True)
+
+ord_inc_with_eu = ['EU27', 'HI', 'UMI', 'LMI', 'LI']
+stocks_2024_data_pop_inc['region_code'] = pd.Categorical(stocks_2024_data_pop_inc['region_code'], categories=ord_inc_with_eu, ordered=True)
+
+plt.figure(figsize=(8, 8))
+
+boxplot = sns.boxplot(
+    x='region_code', y='Stocks_cap', 
+    data=stocks_2024_data_pop_inc, 
+    order=ord_inc_with_eu, 
+    palette=['#1f77b4', 'gray', 'gray', 'gray', 'gray'],  
+    showfliers=False, width=0.6)
+
+for patch in boxplot.patches:
+    patch.set_alpha(0.6)
+
+x_jitter = 0.2  
+x_positions = stocks_2024_data_pop_inc['region_code'].cat.codes + np.random.uniform(-x_jitter, x_jitter, size=len(stocks_2024_data_pop_inc))
+colors = ['#1f77b4' if x == 0 else 'black' for x in stocks_2024_data_pop_inc['region_code'].cat.codes]
+plt.scatter(x_positions, stocks_2024_data_pop_inc['Stocks_cap'], color=colors, alpha=0.4, edgecolor='k', linewidth=0.5, s=30)
+
+plt.ylabel('Per capita stocks (t/cap)', fontsize=font_size_norm + 2)
+plt.title('Stocks per income region', fontsize=font_size_norm + 3)
+plt.xticks(fontsize=font_size_norm + 2)
+plt.yticks(fontsize=font_size_norm + 2)
+plt.ylim(0, 300)
+plt.grid(axis='y', linestyle='--')
+plt.xlabel('')
+
+plt.tight_layout()
+plt.savefig('output/figures/analysis/boxplots_EU.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+SI_data_fig_1b = stocks_2024_data_pop_inc.copy()
+SI_data_fig_1b = SI_data_fig_1b.drop(columns=['Year', 'Pop', 'Stocks'])
+SI_data_fig_1b = SI_data_fig_1b.dropna(subset=['Stocks_cap'])
+SI_data_fig_1b = SI_data_fig_1b.rename(columns={'ISO3_CODE': 'Country', 'region_code': 'Region', 'Stocks': 'Stocks_t'})
+SI_data_fig_1b['Region'] = SI_data_fig_1b['Region'].str.replace('UMI', 'Upper middle-income', regex=True)
+SI_data_fig_1b['Region'] = SI_data_fig_1b['Region'].str.replace('LMI', 'Lower middle-income', regex=True)
+SI_data_fig_1b['Region'] = SI_data_fig_1b['Region'].str.replace('HI', 'High-income', regex=True)
+SI_data_fig_1b['Region'] = SI_data_fig_1b['Region'].str.replace('LI', 'Low-income', regex=True)
+
+#%%%%% EU27 per capita bar charts
+
+stocks_eu27 = stocks_forecast_ScP1.copy()
+stocks_eu27 = stocks_eu27[stocks_eu27['ISO3_CODE'].isin(eu27_codes)]
+stocks_eu27 = stocks_eu27[stocks_eu27['Year'] == 2024]
+stocks_eu27 = stocks_eu27[stocks_eu27['Sensit'] == 'mean']
+stocks_eu27 = stocks_eu27.groupby(['ISO3_CODE', 'Year'])[['Stocks', 'Area']].sum().reset_index()
+
+input_pop_2024 = input_pop[input_pop['Year'] == 2024]
+stocks_eu27 = pd.merge(stocks_eu27, input_pop_2024[['ISO3_CODE', 'Pop']], on='ISO3_CODE', how='left')
+
+stocks_eu27['mass_cap'] = stocks_eu27['Stocks'] / stocks_eu27['Pop']
+stocks_eu27['area_cap'] = stocks_eu27['Area'] / stocks_eu27['Pop']
+
+land_area = pd.read_excel('input/additional/API_AG.LND.TOTL.K2_DS2_en_excel_v2_254003.xlsx', sheet_name='Data_edit')
+land_area = land_area[['ISO3_CODE', 'Area_land']]
+stocks_eu27 = pd.merge(stocks_eu27, land_area, on='ISO3_CODE', how='left')
+stocks_eu27['mass_land_area'] = stocks_eu27['Stocks'] / stocks_eu27['Area_land'] / 1000
+
+eu27_avg_mass_cap = stocks_eu27['mass_cap'].mean()
+eu27_avg_area_cap = stocks_eu27['area_cap'].mean()
+eu27_avg_mass_land_area = stocks_eu27['mass_land_area'].mean()
+
+stocks_eu27 = stocks_eu27.sort_values('mass_cap', ascending=False)
+
+fig, axes = plt.subplots(3, 1, figsize=(8, 7.5))
+
+bars1 = axes[0].bar(stocks_eu27['ISO3_CODE'], stocks_eu27['mass_cap'], color='gold', edgecolor='black', alpha=0.7)
+axes[0].axhline(y=eu27_avg_mass_cap, color='black', linestyle='--', linewidth=1, label=f'EU27 average: {eu27_avg_mass_cap:.1f} t/cap')
+axes[0].set_ylabel('t/cap', fontsize=12)
+axes[0].set_title('Material stocks per capita in EU27', fontsize=14)
+axes[0].tick_params(axis='x', rotation=90, labelsize=10)
+axes[0].tick_params(axis='y', labelsize=10)
+axes[0].grid(axis='y', linestyle='--', alpha=0.7)
+axes[0].legend(loc='upper right', fontsize=10)
+
+stocks_eu27_area = stocks_eu27.sort_values('area_cap', ascending=False)
+bars2 = axes[1].bar(stocks_eu27_area['ISO3_CODE'], stocks_eu27_area['area_cap'], color='lightsalmon', edgecolor='black', alpha=0.7)
+axes[1].axhline(y=eu27_avg_area_cap, color='black', linestyle='--', linewidth=1, label=f'EU27 average: {eu27_avg_area_cap:.1f} m²/cap')
+axes[1].set_ylabel('m²/cap', fontsize=12)
+axes[1].set_title('Infrastructure area per capita in EU27', fontsize=14)
+axes[1].tick_params(axis='x', rotation=90, labelsize=10)
+axes[1].tick_params(axis='y', labelsize=10)
+axes[1].grid(axis='y', linestyle='--', alpha=0.7)
+axes[1].legend(loc='upper right', fontsize=10)
+
+stocks_eu27_mass_area = stocks_eu27.sort_values('mass_land_area', ascending=False)
+bars3 = axes[2].bar(stocks_eu27_mass_area['ISO3_CODE'], stocks_eu27_mass_area['mass_land_area'], color='darkseagreen', edgecolor='black', alpha=0.7)
+axes[2].axhline(y=eu27_avg_mass_land_area, color='black', linestyle='--', linewidth=1, label=f'EU27 average: {eu27_avg_mass_land_area:.1f} kt/km²')
+axes[2].set_ylabel('kt/km²', fontsize=12)
+axes[2].set_title('Material stocks per land area in EU27', fontsize=14)
+axes[2].tick_params(axis='x', rotation=90, labelsize=10)
+axes[2].tick_params(axis='y', labelsize=10)
+axes[2].grid(axis='y', linestyle='--', alpha=0.7)
+axes[2].legend(loc='upper right', fontsize=10)
+
+plt.tight_layout()
+plt.savefig('output/figures/analysis/eu27_indicators_bar_charts.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+output_data = stocks_eu27[['ISO3_CODE', 'mass_cap', 'area_cap', 'mass_land_area']].copy()
+output_data = output_data.rename(columns={'ISO3_CODE': 'Country', 'mass_cap': 'Stocks_per_capita_t', 'area_cap': 'Area_per_capita_m2', 'mass_land_area': 'Stocks_per_land_area_kt_per_km2'})
+
+#%%%%% EU27 Expansion flows
+
+stocks_forecast_comb_aggr_eu27 = stocks_forecast_comb_aggr[stocks_forecast_comb_aggr['ISO3_CODE'].isin(eu27_codes)]
+
+df_dict = {}
+
+for sensit in sensit_levels:
+    
+    df = stocks_forecast_comb_aggr_eu27.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_exp'].sum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_exp').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+
+merged_df = df_dict['mean'].copy()
+
+for scenario in scenarios_to_plot:
+    
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+plt.figure(figsize=(fig_width, fig_height))
+
+for scenario in scenarios_to_plot:
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
+plt.title('Mobility infrastructure expansion flows in EU27', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
+plt.grid(True)
+plt.ylim(0, 2)
+
+plt.savefig('output/figures/scenario_comp/global_mobility_flows_exp_EU.svg', format='svg', bbox_inches='tight')
+plt.show()
+
+#%%%%% EU27 Maintenance flows
+
+stocks_forecast_comb_aggr_eu27 = stocks_forecast_comb_aggr[stocks_forecast_comb_aggr['ISO3_CODE'].isin(eu27_codes)]
+
+df_dict = {}
+
+for sensit in sensit_levels:
+    
+    df = stocks_forecast_comb_aggr_eu27.copy()
+    df = df[df['Sensit'] == sensit]
+    df = df.groupby(['Scenario', 'Sensit', 'Year'])['Flows_maint'].sum().reset_index()
+    df = df.pivot(index=['Sensit', 'Year'], columns='Scenario', values='Flows_maint').reset_index()
+    df_dict[sensit] = df
+
+for key in df_dict.keys():
+    df_dict[key] = df_dict[key][~df_dict[key]['Year'].isin([2020, 2021, 2022, 2023])]
+
+merged_df = df_dict['mean'].copy()
+
+for scenario in scenarios_to_plot:
+    
+    merged_df = merged_df.merge(df_dict['low'][['Year', scenario]].rename(columns={scenario: f'{scenario}_low'}), on='Year', how='left')
+    merged_df = merged_df.merge(df_dict['high'][['Year', scenario]].rename(columns={scenario: f'{scenario}_high'}), on='Year', how='left')
+
+plt.figure(figsize=(fig_width, fig_height))
+
+for scenario in scenarios_to_plot:
+    
+    mean_data = merged_df[['Year', scenario]].rename(columns={scenario: 'mean'})
+    low_data =  merged_df[['Year', f'{scenario}_low']].rename(columns={f'{scenario}_low': 'low'})
+    high_data = merged_df[['Year', f'{scenario}_high']].rename(columns={f'{scenario}_high': 'high'})
+    
+    merged_scenario_data = mean_data.merge(low_data, on='Year').merge(high_data, on='Year')
+    
+    merged_scenario_data['mean'] /= 1e9
+    merged_scenario_data['low']  /= 1e9
+    merged_scenario_data['high'] /= 1e9
+    
+    plt.plot(merged_scenario_data['Year'], merged_scenario_data['mean'], label=scenario_labels[scenario])
+    plt.fill_between(merged_scenario_data['Year'], merged_scenario_data['low'], merged_scenario_data['high'], alpha=0.2)
+
+plt.xlabel('Year', fontsize=font_size_norm)
+plt.ylabel('Material flows (Gt/a)', fontsize=font_size_norm)
+plt.title('Mobility infrastructure maintenance/replacement flows in EU27', fontsize=font_size_norm + 4)
+plt.xticks(fontsize=font_size_norm)
+plt.yticks(fontsize=font_size_norm)
+plt.legend(loc='upper left', fontsize=font_size_norm)
+plt.grid(True)
+plt.ylim(0, 2)
+
+plt.savefig('output/figures/scenario_comp/global_mobility_flows_maint_EU.svg', format='svg', bbox_inches='tight')
 plt.show()
 
 #%%% Data SI for publication
@@ -3645,7 +4344,7 @@ current_globals = globals().copy()
 for var_name in current_globals:
     if var_name not in variables_to_keep and var_name not in {'__name__', '__doc__', '__builtins__'}:
         del globals()[var_name]
-
+        
 #%%% Data filter
 
 # Scenario-specific filter
@@ -3825,6 +4524,14 @@ print(zfilt)
 # rslt_global_total_change = rslt_global_total_change.reset_index(drop=True)
 # print(rslt_global_total_change)
 
+# Stocks and flows per material and type in 2024
+
+rslt_global_mat_type_2024 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
+rslt_global_mat_type_2024 = rslt_global_mat_type_2024[rslt_global_mat_type_2024['Year'] == 2024]
+rslt_global_mat_type_2024 = rslt_global_mat_type_2024[rslt_global_mat_type_2024['Sensit'] == "mean"]
+rslt_global_mat_type_2024 = rslt_global_mat_type_2024.groupby(['Scenario', 'Year', 'Sensit','Material', 'Type'])[['Stocks', 'Flows_exp', 'Flows_maint']].sum().reset_index()
+rslt_global_mat_type_2024.to_excel('output/data/filter/rslt_global_mat_type_2024.xlsx', index=False)
+
 # # Stocks and flows per material in 2024
 
 # rslt_global_mat_2024 = stocks_forecast_comb_ssp[stocks_forecast_comb_ssp['Scenario'] == 'ScP1']
@@ -3867,3 +4574,60 @@ print(zfilt)
 # # Filter the original dataframes to get the full details of these rows
 # rows_only_in_df1 = df1[df1['unique_combination'].isin(only_in_df1)]
 # rows_only_in_df2 = df2[df2['unique_combination'].isin(only_in_df2)]  
+
+
+ 
+#%% MESSAGEix-Materials check for CircEUlar
+
+import pandas as pd
+import glob
+import os
+import matplotlib.pyplot as plt
+
+# Read all CSV files
+all_files = glob.glob('output/data/stocks_forecast_MESSAGE__*.csv')
+dfs = []
+
+for file in all_files:
+    # Extract scenario name from filename
+    scenario_name = file.split('__')[1].replace('.csv', '')
+    df = pd.read_csv(file)
+    df['Scenario'] = scenario_name
+    dfs.append(df)
+
+# Combine all dataframes
+combined_df = pd.concat(dfs, ignore_index=True)
+
+# Export combined file as both CSV and Parquet
+combined_df.to_csv('output/data/stocks_forecast_MESSAGE__All.csv', index=False)
+combined_df.to_parquet('output/data/stocks_forecast_MESSAGE__All.parquet', index=False)
+
+# Filter for Sensitivity = mean and Variable containing "Material Demand|"
+filtered_df = combined_df[
+    (combined_df['Sensitivity'] == 'mean') & 
+    (combined_df['Variable'].str.contains('Material Demand\|', na=False))
+]
+
+# Get all year columns (numeric columns from 2020 to 2100)
+year_cols = [col for col in filtered_df.columns if col.isdigit() and 2020 <= int(col) <= 2100]
+
+# Group by Model, Scenario, Sensitivity, Unit and sum numeric columns
+grouped_df = filtered_df.groupby(['Model', 'Scenario', 'Sensitivity', 'Unit'])[year_cols].sum().reset_index()
+
+# Create line graph with all scenarios except 'All'
+plt.figure(figsize=(12, 8))
+for scenario in grouped_df['Scenario'].unique():
+    if scenario != 'All':
+        scenario_data = grouped_df[grouped_df['Scenario'] == scenario]
+        years = [int(col) for col in year_cols]
+        values = scenario_data[year_cols].values[0]
+        plt.plot(years, values, label=scenario, linewidth=2)
+
+plt.xlabel('Year')
+plt.ylabel('Material Demand (Mt/yr)')
+plt.title('Material Demand by Scenario')
+plt.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+plt.grid(True, alpha=0.3)
+plt.tight_layout()
+plt.savefig('output/figures/material_demand_comparison.png', dpi=300, bbox_inches='tight')
+plt.show()

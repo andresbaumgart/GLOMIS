@@ -3,8 +3,14 @@
 """
 Created on Tue Jun  4 09:16:27 2024
 GLOBAL MOBILTIY INFRASTRUCTURE STOCKS (GLOMIS)
+MAIN MODEL CODE
 @author: andrebaumgart
 """
+# Update March 2026: once new categories are added, use new area data and intensities (input_MI_new) -> # If Value = nan, use default instead. 
+# Remove airports from OurAirports once combined with OSM update
+# Change model: If MobReduct is combined with LTI, disable vkm_reduct-induced LT extension and use LTI extension instead
+# Implement survival functions
+# Check proxy: filter applied correctly? see GLOMIS_main_newdata_v2
 
 #%% Packages
 
@@ -37,8 +43,14 @@ input_pop = pd.DataFrame()
 for code in input_pop_imp['ISO3_CODE'].unique():
     
     country_data = input_pop_imp[input_pop_imp['ISO3_CODE'] == code]
-    country_data = country_data.set_index('Year').reindex(full_years).interpolate(method='linear').reset_index()
+    country_data = country_data.set_index('Year').reindex(full_years)
+    
+    numeric_cols = country_data.select_dtypes(include=['number']).columns
+    country_data[numeric_cols] = country_data[numeric_cols].interpolate(method='linear')
+
+    country_data = country_data.reset_index()
     country_data['ISO3_CODE'] = code
+    
     input_pop = pd.concat([input_pop, country_data])
 
 input_pop = input_pop.rename(columns={'index': 'Year', 'Population': 'Pop'})
@@ -93,6 +105,43 @@ input_widths = input_widths[~input_widths['Material'].isin(materials_drop)]
 
 # Material intensity data (MI)
 
+input_MI = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='MI_GLOMIS', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
+
+def reshape_input_MI(df):
+    
+    surfaces =  df.iloc[0]
+    materials = df.iloc[1]
+    data_df =   df.iloc[2:].reset_index(drop=True)
+    
+    id_vars =    ['ISO3_CODE', 'category_OSM']
+    id_vars =    [col for col in id_vars if col in data_df.columns]
+    value_vars = [col for col in data_df.columns if col not in id_vars]
+
+    melted = pd.melt(data_df, id_vars=id_vars, value_vars=value_vars, var_name='original_col', value_name='value')
+    
+    melted['Surface'] =  melted['original_col'].map(surfaces)
+    melted['Material'] = melted['original_col'].map(materials)
+    
+    melted['Uncertainty'] = melted['original_col'].apply(
+        lambda x: 'mean' if x == 'mean' or x.startswith('mean.') else 
+                  ('low'  if x == 'low'  or x.startswith('low.')  else 
+                  ('high' if x == 'high' or x.startswith('high.') else None)))
+    
+    melted = melted.dropna(subset=['Uncertainty']).drop('original_col', axis=1)
+    
+    return melted[id_vars + ['Uncertainty', 'Surface', 'Material', 'value']]
+
+input_MI = reshape_input_MI(input_MI)
+input_MI = input_MI.rename(columns={'value': 'MI'})
+
+input_MI = input_MI.pivot_table(index=['ISO3_CODE', 'category_OSM', 'Surface', 'Material'], columns='Uncertainty', values='MI').reset_index()
+input_MI.columns.name = None
+input_MI = input_MI.rename(columns={'mean': 'MI', 'low': 'MI_low', 'high': 'MI_high'})
+
+input_MI.to_excel('input/input_MI.xlsx', index=False)
+
+## OLD - REMOVE START (IF REMOVED; IMPLEMENT SURFACE CORRECTLY BELOW: SEE BACKUP WHERE ALREADY INSTALLED)
+
 input_MI = pd.read_excel(os.path.join(main_path, 'input/GLOMIS_inputs.xlsx'), sheet_name='Input_MI', dtype={'Value': 'float32'}) # Material intensity factors: t/m2 
 input_MI = input_MI.drop(columns=['Data_name'])
 input_MI = pd.melt(input_MI, id_vars=['Region', 'ISO3_CODE', 'category_OSM', 'Type', 'Uncertainty'], var_name='Material', value_name='MI')
@@ -112,6 +161,8 @@ input_MI = input_MI[~input_MI['Material'].isin(materials_drop)]
 input_MI =  pd.merge(input_MI, input_widths[['ISO3_CODE', 'Type', 'width', 'width_low', 'width_high']], on=['ISO3_CODE', 'Type'], how='left')
 input_MI['MI_low'] =   input_MI['MI_low']  / (input_MI['width'] / input_MI['width_low'])
 input_MI['MI_high'] =  input_MI['MI_high'] / (input_MI['width'] / input_MI['width_high'])
+
+## OLD - REMOVE END
 
 # Lifetime data (LT)
 
@@ -266,10 +317,10 @@ invent_runways_trans =           invent_runways_trans[['ISO3_CODE', 'Type', 'Len
 invent_runways_trans['Area'] =   invent_runways_trans['Length'] * invent_runways_trans['Width'] # Calculate area per airport
 invent_runways_trans =           invent_runways_trans.groupby(['ISO3_CODE', 'Type']).sum().reset_index()
 
-input_MI_runways = input_MI[['Region_MI', 'Type', 'Material', 'MI', 'MI_low', 'MI_high']]
+input_MI_runways = input_MI[['Region_MI', 'ISO3_CODE', 'Type', 'Material', 'MI', 'MI_low', 'MI_high']]
 
 invent_runways_trans =  pd.merge(invent_runways_trans, corresp_regions[['ISO3_CODE', 'Region_MI']], on=['ISO3_CODE'], how='inner')
-invent_runways_stocks = pd.merge(invent_runways_trans, input_MI_runways, on=['Region_MI', 'Type'], how='inner')
+invent_runways_stocks = pd.merge(invent_runways_trans, input_MI_runways, on=['Region_MI', 'ISO3_CODE', 'Type'], how='inner')
 invent_runways_stocks['MI_low'] =  invent_runways_stocks['MI'] # No uncertainty for runway MI
 invent_runways_stocks['MI_high'] = invent_runways_stocks['MI'] # No uncertainty for runway MI
 invent_runways_stocks['Stocks'] =      invent_runways_stocks['Area'] * invent_runways_stocks['MI']      # Calculate material stocks; stocks unit: metric tons
@@ -295,9 +346,11 @@ invent_OSM_stocks_MI['MI'] =      invent_OSM_stocks_MI['MI'].fillna(invent_OSM_s
 invent_OSM_stocks_MI['MI_low'] =  invent_OSM_stocks_MI['MI_low'].fillna(invent_OSM_stocks_MI['MI_low_global'])
 invent_OSM_stocks_MI['MI_high'] = invent_OSM_stocks_MI['MI_high'].fillna(invent_OSM_stocks_MI['MI_high_global'])
 
-invent_OSM_stocks_MI['Stocks_low'] = invent_OSM_stocks_MI['Area_low'] * invent_OSM_stocks_MI['MI_low']
-invent_OSM_stocks_MI['Stocks_high'] = invent_OSM_stocks_MI['Area_high'] * invent_OSM_stocks_MI['MI_high']
+invent_OSM_stocks_MI['Stocks_parquet'] = invent_OSM_stocks_MI['Stocks']   # keep old value for comparison (optional)
 
+invent_OSM_stocks_MI['Stocks']      = invent_OSM_stocks_MI['Area']      * invent_OSM_stocks_MI['MI']
+invent_OSM_stocks_MI['Stocks_low']  = invent_OSM_stocks_MI['Area_low']  * invent_OSM_stocks_MI['MI_low']
+invent_OSM_stocks_MI['Stocks_high'] = invent_OSM_stocks_MI['Area_high'] * invent_OSM_stocks_MI['MI_high']
 invent_OSM_stocks_MI = invent_OSM_stocks_MI.drop(columns=['MI', 'MI_low', 'MI_high', 'MI_global', 'MI_low_global', 'MI_high_global'])
 
 stocks_base = pd.concat([invent_OSM_stocks_MI, invent_runways_stocks], ignore_index=True) # Merge all infrastructure types for total baseline stock estimate
@@ -506,12 +559,13 @@ stocks_DSC_calc_shares_t = stocks_DSC_calc_shares_t.rename(columns={
 
 stocks_DSC_calc_shares = pd.merge(stocks_DSC_calc_shares, stocks_DSC_calc_shares_t, on=['ISO3_CODE'], how='inner')
 
-stocks_DSC_calc_shares['Area_cap_share'] =        stocks_DSC_calc_shares['Area_cap']        / stocks_DSC_calc_shares['Area_cap_total']
-stocks_DSC_calc_shares['Area_low_cap_share'] =    stocks_DSC_calc_shares['Area_low_cap']    / stocks_DSC_calc_shares['Area_low_cap_total']
-stocks_DSC_calc_shares['Area_high_cap_share'] =   stocks_DSC_calc_shares['Area_high_cap']   / stocks_DSC_calc_shares['Area_high_cap_total']
-stocks_DSC_calc_shares['Stocks_cap_share'] =      stocks_DSC_calc_shares['Stocks_cap']      / stocks_DSC_calc_shares['Stocks_cap_total']
-stocks_DSC_calc_shares['Stocks_low_cap_share'] =  stocks_DSC_calc_shares['Stocks_low_cap']  / stocks_DSC_calc_shares['Stocks_low_cap_total']
-stocks_DSC_calc_shares['Stocks_high_cap_share'] = stocks_DSC_calc_shares['Stocks_high_cap'] / stocks_DSC_calc_shares['Stocks_high_cap_total']
+epsilon = 1e-10
+stocks_DSC_calc_shares['Area_cap_share'] =        stocks_DSC_calc_shares['Area_cap']        / (stocks_DSC_calc_shares['Area_cap_total']        + epsilon)
+stocks_DSC_calc_shares['Area_low_cap_share'] =    stocks_DSC_calc_shares['Area_low_cap']    / (stocks_DSC_calc_shares['Area_low_cap_total']    + epsilon)
+stocks_DSC_calc_shares['Area_high_cap_share'] =   stocks_DSC_calc_shares['Area_high_cap']   / (stocks_DSC_calc_shares['Area_high_cap_total']   + epsilon)
+stocks_DSC_calc_shares['Stocks_cap_share'] =      stocks_DSC_calc_shares['Stocks_cap']      / (stocks_DSC_calc_shares['Stocks_cap_total']      + epsilon)
+stocks_DSC_calc_shares['Stocks_low_cap_share'] =  stocks_DSC_calc_shares['Stocks_low_cap']  / (stocks_DSC_calc_shares['Stocks_low_cap_total']  + epsilon)
+stocks_DSC_calc_shares['Stocks_high_cap_share'] = stocks_DSC_calc_shares['Stocks_high_cap'] / (stocks_DSC_calc_shares['Stocks_high_cap_total'] + epsilon)
 
 stocks_DSC_calc_shares = stocks_DSC_calc_shares.loc[:, ['ISO3_CODE', 'Year', 'Pop', 'Type', 'Material', 'Area_cap_share', 'Area_low_cap_share', 'Area_high_cap_share', 'Stocks_cap_share', 'Stocks_low_cap_share', 'Stocks_high_cap_share']]
 
@@ -655,7 +709,11 @@ input_vkm_mess['Year'] = input_vkm_mess['Year'].astype(int)
 # Replace all reference scenario 2060 values with modal shift scenario data and redo linear interpolation if 2060 changed
 
 input_vkm_mess_sc = pd.merge(input_vkm_mess, input_vkm_sc_shift, on=['region', 'variable', 'Year'], how='left', suffixes=('', '_sc'))
-input_vkm_mess_sc['Mod'] = np.where((input_vkm_mess_sc['Year'] == 2060) & (input_vkm_mess_sc['Vkm'] != input_vkm_mess_sc['Vkm_sc']), 'sc', np.nan)
+
+input_vkm_mess_sc['Mod'] = pd.NA
+condition = (input_vkm_mess_sc['Year'] == 2060) & (input_vkm_mess_sc['Vkm'] != input_vkm_mess_sc['Vkm_sc'])
+input_vkm_mess_sc.loc[condition, 'Mod'] = 'sc'
+
 input_vkm_mess_sc['Vkm'] = np.where((input_vkm_mess_sc['Year'] == 2060) & (input_vkm_mess_sc['Mod'] == 'sc'), input_vkm_mess_sc['Vkm_sc'], input_vkm_mess_sc['Vkm'])
 input_vkm_mess_sc = input_vkm_mess_sc[input_vkm_mess_sc['variable'] != 'Energy Service|Transportation']
 
@@ -742,16 +800,22 @@ stocks_base_vkm_mess_sc = pd.merge(stocks_base_vkm_mess_sc, ratios, on=['ISO3_CO
 
 # Recalculate 2060 values based on ratios of 2024
 
+stocks_base_vkm_mess_sc['Vkm'] = pd.to_numeric(stocks_base_vkm_mess_sc['Vkm'], errors='coerce').astype('float32')
+
 condition = stocks_base_vkm_mess_sc['Year'] == 2060
 
-stocks_base_vkm_mess_sc.loc[condition, 'Area'] =        stocks_base_vkm_mess_sc.loc[condition, 'Area_ratio']        * stocks_base_vkm_mess_sc.loc[condition, 'Vkm']
-stocks_base_vkm_mess_sc.loc[condition, 'Area_low'] =    stocks_base_vkm_mess_sc.loc[condition, 'Area_low_ratio']    * stocks_base_vkm_mess_sc.loc[condition, 'Vkm']
-stocks_base_vkm_mess_sc.loc[condition, 'Area_high'] =   stocks_base_vkm_mess_sc.loc[condition, 'Area_high_ratio']   * stocks_base_vkm_mess_sc.loc[condition, 'Vkm']
-stocks_base_vkm_mess_sc.loc[condition, 'Stocks'] =      stocks_base_vkm_mess_sc.loc[condition, 'Stocks_ratio']      * stocks_base_vkm_mess_sc.loc[condition, 'Vkm']
-stocks_base_vkm_mess_sc.loc[condition, 'Stocks_low'] =  stocks_base_vkm_mess_sc.loc[condition, 'Stocks_low_ratio']  * stocks_base_vkm_mess_sc.loc[condition, 'Vkm']
-stocks_base_vkm_mess_sc.loc[condition, 'Stocks_high'] = stocks_base_vkm_mess_sc.loc[condition, 'Stocks_high_ratio'] * stocks_base_vkm_mess_sc.loc[condition, 'Vkm']
+assignments = [
+    ('Area',        'Area_ratio'),
+    ('Area_low',    'Area_low_ratio'),
+    ('Area_high',   'Area_high_ratio'),
+    ('Stocks',      'Stocks_ratio'),
+    ('Stocks_low',  'Stocks_low_ratio'),
+    ('Stocks_high', 'Stocks_high_ratio')]
 
-# Prepare scenario target
+for target, ratio in assignments:
+    stocks_base_vkm_mess_sc.loc[condition, target] = (
+        stocks_base_vkm_mess_sc.loc[condition, ratio] * 
+        stocks_base_vkm_mess_sc.loc[condition, 'Vkm']).astype('float32').values
 
 stocks_base_vkm_mess_sc = stocks_base_vkm_mess_sc[stocks_base_vkm_mess_sc['Year'] == 2060] 
 
@@ -928,7 +992,132 @@ for scenario in scenario_list:
     df_name = f'stocks_forecast_{scenario}'
 
     stocks_forecast_dict[df_name] = scenario_process_FPO(stocks_forecast_dict[df_name], param_value, corresp_regions, region_multipliers)
+
+#%%%%%% Lifetime Extension (Independent) - ScP8
+
+# Define lifetime extension factors
+
+lifetime_multiplier = {
+    ('Motorway',            'asphalt'):     1.10,
+    ('Motorway',            'concrete'):    1.10,
+    ('Motorway_bridge',     'asphalt'):     1.10,
+    ('Motorway_tunnel',     'asphalt'):     1.10,
     
+    ('Primary',             'asphalt'):     1.20,
+    ('Primary',             'concrete'):    1.20,
+    ('Secondary',           'asphalt'):     1.20,
+    ('Secondary',           'concrete'):    1.20,
+    ('Tertiary',            'asphalt'):     1.20,
+    ('Tertiary',            'concrete'):    1.20,
+    ('Local',               'asphalt'):     1.20,
+    ('Local',               'concrete'):    1.20,
+    ('Rural',               'asphalt'):     1.20,
+    ('Rural',               'concrete'):    1.20,
+    ('Primary_bridge',      'asphalt'):     1.20,
+    ('Secondary_bridge',    'asphalt'):     1.20,
+    ('Tertiary_bridge',     'asphalt'):     1.20,
+    ('Local_bridge',        'asphalt'):     1.20,
+    ('Rural_bridge',        'asphalt'):     1.20,
+    ('Primary_tunnel',      'asphalt'):     1.20,
+    ('Secondary_tunnel',    'asphalt'):     1.20,
+    ('Tertiary_tunnel',     'asphalt'):     1.20,
+    ('Local_tunnel',        'asphalt'):     1.20,
+    ('Rural_tunnel',        'asphalt'):     1.20,
+    
+    ('Parking_surface',     'asphalt'):     1.25,
+    ('Parking_surface',     'concrete'):    1.25,
+    ('Parking_building',    'asphalt'):     1.25,
+    ('Parking_underground', 'asphalt'):     1.25,
+    
+    ('Railway',             'steel'):       1.15,
+}
+
+# Define wearing course multipliers
+
+wc_LT_hc_multiplier = 1.10
+wc_LT_lc_multiplier = 1.20
+
+def apply_lifetime_extension_to_scenario(df, input_LT_base, corresp_regions, wc_ratio, wc_LT_lc, wc_LT_hc):
+
+    df = df.copy()
+    df['Year'] = df['Year'].astype(int)
+    df = pd.merge(df, corresp_regions[['ISO3_CODE', 'Region_LT']], on='ISO3_CODE', how='left')
+    
+    input_LT_extended = input_LT_base.copy()
+    
+    extended_types = set()
+    
+    for idx, row in input_LT_extended.iterrows():
+        type_name = row['Type']
+        material = row['Material']
+        key = (type_name, material)
+        
+        if key in lifetime_multiplier:
+            multiplier = lifetime_multiplier[key]
+            input_LT_extended.loc[idx, 'LT']      *= multiplier
+            input_LT_extended.loc[idx, 'LT_low']  *= multiplier
+            input_LT_extended.loc[idx, 'LT_high'] *= multiplier
+            extended_types.add(type_name) 
+    
+    wc_LT_lc_extended = wc_LT_lc
+    wc_LT_hc_extended = wc_LT_hc
+    
+    # Analogous wearing course
+    
+    if any(t in extended_types for t in ['Motorway', 'Motorway_bridge', 'Motorway_tunnel']):
+        multiplier = lifetime_multiplier.get(('Motorway', 'asphalt'), wc_LT_hc_multiplier) 
+        wc_LT_hc_extended = wc_LT_hc * multiplier
+        print(f"  Extended high-class wearing course lifetime: {wc_LT_hc} → {wc_LT_hc_extended:.1f} years")
+    
+    if any(t in extended_types for t in ['Primary', 'Secondary', 'Tertiary', 'Primary_bridge', 'Secondary_bridge', 'Tertiary_bridge', 'Primary_tunnel', 'Secondary_tunnel', 'Tertiary_tunnel', 'Local', 'Rural', 'Local_bridge', 'Rural_bridge', 'Parking_surface', 'Parking_building', 'Parking_underground']):
+        multiplier = lifetime_multiplier.get(('Local', 'asphalt'), wc_LT_lc_multiplier)
+        wc_LT_lc_extended = wc_LT_lc * multiplier
+        print(f"  Extended low-class wearing course lifetime: {wc_LT_lc} → {wc_LT_lc_extended:.1f} years")
+    
+    def select_lt(row):
+        if row['Sensit'] == 'low':
+            return row['LT_low']
+        elif row['Sensit'] == 'high':
+            return row['LT_high']
+        else:
+            return row['LT']
+    
+    list_lc = ['Primary', 'Secondary', 'Tertiary', 'Local', 'Rural', 'Primary_bridge', 'Secondary_bridge', 'Tertiary_bridge', 'Local_bridge', 'Rural_bridge', 'Primary_tunnel', 'Secondary_tunnel', 'Tertiary_tunnel', 'Local_tunnel', 'Rural_tunnel', 'Parking_surface', 'Parking_building', 'Parking_underground']
+    list_hc = ['Motorway', 'Motorway_bridge', 'Motorway_tunnel']
+    
+    # Process low class asphalt with extended wearing course lifetime
+    asph_lc = df[(df['Material'] == 'asphalt') & (df['Type'].isin(list_lc))].copy()
+    if not asph_lc.empty:
+        asph_lc = pd.merge(asph_lc, input_LT_extended, on=['Region_LT', 'Type', 'Material'], how='inner')
+        asph_lc['Adjusted_LT'] = asph_lc.apply(select_lt, axis=1)
+        asph_lc['Flows_maint'] = (((asph_lc['Stocks'] - asph_lc['Flows_exp']) * (1 - wc_ratio)) * (1 / asph_lc['Adjusted_LT'])) + \
+                                  (((asph_lc['Stocks'] - asph_lc['Flows_exp']) * (wc_ratio)) * (1 / wc_LT_lc_extended))  
+        asph_lc = asph_lc.drop(columns=['LT', 'LT_low', 'LT_high', 'Adjusted_LT', 'Region_LT'])
+    
+    # Process high class asphalt with extended wearing course lifetime
+    asph_hc = df[(df['Material'] == 'asphalt') & (df['Type'].isin(list_hc))].copy()
+    if not asph_hc.empty:
+        asph_hc = pd.merge(asph_hc, input_LT_extended, on=['Region_LT', 'Type', 'Material'], how='inner')
+        asph_hc['Adjusted_LT'] = asph_hc.apply(select_lt, axis=1)
+        asph_hc['Flows_maint'] = (((asph_hc['Stocks'] - asph_hc['Flows_exp']) * (1 - wc_ratio)) * (1 / asph_hc['Adjusted_LT'])) + \
+                                  (((asph_hc['Stocks'] - asph_hc['Flows_exp']) * (wc_ratio)) * (1 / wc_LT_hc_extended))  
+        asph_hc = asph_hc.drop(columns=['LT', 'LT_low', 'LT_high', 'Adjusted_LT', 'Region_LT'])
+    
+    # Keep other materials unchanged
+    other = df[df['Material'] != 'asphalt'].copy()
+    if not other.empty:
+        other = pd.merge(other, input_LT_extended, on=['Region_LT', 'Type', 'Material'], how='inner')
+        other['Adjusted_LT'] = other.apply(select_lt, axis=1)
+        other['Flows_maint'] = (other['Stocks'] - other['Flows_exp']) * (1 / other['Adjusted_LT'])
+        other = other.drop(columns=['LT', 'LT_low', 'LT_high', 'Adjusted_LT', 'Region_LT'])
+    
+    # Combine results
+    result = pd.concat([asph_lc, asph_hc, other], ignore_index=True)
+    result['Flows_maint'] = result['Flows_maint'].fillna(0)
+    result['Flows_total'] = result['Flows_exp'] + result['Flows_maint']
+    
+    return result
+
 #%%% Material flows
 #%%%% Expansion flows
 def transform_df(df):
@@ -1050,7 +1239,7 @@ vkm_reduct = {'HI':  0.30,  # High income
 for key in stocks_forecast_dict:
     stocks_forecast_dict[key] = pd.merge(stocks_forecast_dict[key], corresp_regions[['ISO3_CODE', 'region_code']], on='ISO3_CODE', how='left')
 
-
+# Modified maintenance flows loop that includes LTI parameter check
 for key in stocks_forecast_dict: 
     
     scenario_suffix = key.split('_')[-1]
@@ -1058,11 +1247,24 @@ for key in stocks_forecast_dict:
     
     stocks_forecast_dict[key]['Year'] = stocks_forecast_dict[key]['Year'].astype(int)
     
-    df_before_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] <= 2025]
-    df_after_2026 =  stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] > 2025]
+    # Check BOTH LT and LTI parameters
+    lt_value = input_para.loc[input_para['Parameter_no'] == 'LT', scenario_column].values[0]
+    lti_value = input_para.loc[input_para['Parameter_no'] == 'LTI', scenario_column].values[0]
     
-    if input_para.loc[input_para['Parameter_no'] == 'LT', scenario_column].values[0] == 'P1':
-
+    df_before_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] <= 2025]
+    df_after_2026 = stocks_forecast_dict[key][stocks_forecast_dict[key]['Year'] > 2025]
+    
+    # LTI takes precedence if set to P7
+    if lti_value == 'P7':
+        
+        # Use the LTI function with multipliers defined above
+        result_before_2026 = apply_lifetime_extension_to_scenario(
+            df_before_2026, input_LT, corresp_regions, wc_ratio, wc_LT_lc, wc_LT_hc)
+        result_after_2026 = apply_lifetime_extension_to_scenario(
+            df_after_2026, input_LT, corresp_regions, wc_ratio, wc_LT_lc, wc_LT_hc)
+    
+    elif lt_value == 'P1':
+        # Standard lifetimes (no extension)
         input_lt_to_use_before = input_LT
         wc_LT_lc_to_use_before = wc_LT_lc
         wc_LT_hc_to_use_before = wc_LT_hc
@@ -1070,8 +1272,7 @@ for key in stocks_forecast_dict:
         result_before_2026 = calc_flows_maint(df_before_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
         result_after_2026 =  calc_flows_maint(df_after_2026, wc_ratio, wc_LT_lc_to_use_before, wc_LT_hc_to_use_before, input_lt_to_use_before)
         
-    else:
-        
+    else:  # LT = P4 (income-based gradual increase)
         input_lt_to_use_before = input_LT.copy()
         wc_LT_lc_to_use_before = wc_LT_lc
         wc_LT_hc_to_use_before = wc_LT_hc
@@ -1082,12 +1283,12 @@ for key in stocks_forecast_dict:
         
         for year, group in df_after_2026.groupby('Year'):
     
-            group['Multiplier'] = group['region_code'].map(lambda x: gradual_increase(year, x)) # Add region-specific multipliers 
+            group['Multiplier'] = group['region_code'].map(lambda x: gradual_increase(year, x))
     
             input_lt_to_use_year = input_LT.copy()
-            input_lt_to_use_year.loc[input_lt_to_use_year['Material'] == 'asphalt', 'LT'] *= group['Multiplier'].iloc[0] # Apply the region-specific multiplier for asphalt lifetimes
+            input_lt_to_use_year.loc[input_lt_to_use_year['Material'] == 'asphalt', 'LT'] *= group['Multiplier'].iloc[0]
     
-            wc_LT_lc_to_use_year = wc_LT_lc * group['Multiplier'].iloc[0] # Apply the multiplier for wc_LT_lc and wc_LT_hc
+            wc_LT_lc_to_use_year = wc_LT_lc * group['Multiplier'].iloc[0]
             wc_LT_hc_to_use_year = wc_LT_hc * group['Multiplier'].iloc[0]
     
             result_year = calc_flows_maint(group, wc_ratio, wc_LT_lc_to_use_year, wc_LT_hc_to_use_year, input_lt_to_use_year)
@@ -1230,6 +1431,54 @@ stocks_forecast_MESSAGE = stocks_forecast_MESSAGE.apply(convert_row, axis=1) # N
 
 stocks_forecast_MESSAGE.to_csv('output/data/stocks_forecast_MESSAGE.csv', index=False) # Unit: Mt/yr and bn m2/yr
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #%%%% Emissions data from MESSAGEix-Materials
 
 mxm_emissions_scenarios = []
@@ -1325,3 +1574,21 @@ def extract_material(v):
 mxm_emissions_cum.insert(mxm_emissions_cum.columns.get_loc('Variable') + 1, 'Material', mxm_emissions_cum['Variable'].apply(extract_material))
 
 mxm_emissions_cum.to_excel('output/data/mxm_emissions_cum.xlsx', index=False)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
